@@ -1,0 +1,87 @@
+use nsh_app_yuan::apps::AppEntry;
+use nsh_app_yuan::launcher_panel;
+use nsh_core::prelude::*;
+use nsh_engine::{EngineConfig, Points, Root, Size};
+use nsh_testing::Headless;
+
+#[component]
+fn TestLauncher() -> impl IntoElement {
+    let apps = signal(vec![
+        AppEntry {
+            id: SharedString::from("vscode"),
+            name: SharedString::from("Visual Studio Code"),
+            subtitle: SharedString::from("应用"),
+            launch_target: "shell:AppsFolder\\Code".to_owned(),
+            keywords: vec!["visual studio code".to_owned(), "editor".to_owned()],
+            icon: None,
+        },
+        AppEntry {
+            id: SharedString::from("notepad"),
+            name: SharedString::from("Notepad"),
+            subtitle: SharedString::from("应用"),
+            launch_target: "shell:AppsFolder\\Notepad".to_owned(),
+            keywords: vec!["notepad".to_owned()],
+            icon: None,
+        },
+        AppEntry {
+            id: SharedString::from("edge"),
+            name: SharedString::from("Microsoft Edge"),
+            subtitle: SharedString::from("应用"),
+            launch_target: "shell:AppsFolder\\Edge".to_owned(),
+            keywords: vec!["microsoft edge".to_owned(), "browser".to_owned()],
+            icon: None,
+        },
+    ]);
+    let loading = signal(false);
+    let query = signal(String::new());
+    let launched = signal(SharedString::from("none"));
+
+    view().flex_1().child(
+        view().flex_1().child(launcher_panel(
+            apps,
+            loading,
+            query,
+            || {},
+            |_| {},
+            move |app| launched.set(app.name.clone()),
+        )),
+    )
+    .child(text(move || format!("launched:{}", launched.get())))
+}
+
+#[test]
+fn filters_and_launches_apps_with_keyboard_and_press() -> Result<(), String> {
+    let mut app = Headless::start(EngineConfig {
+        viewport: Size::new(Points(720.0), Points(480.0)),
+        ..EngineConfig::new(Root::of::<TestLauncher>())
+    })
+    .unwrap();
+
+    // All sample apps are initially visible.
+    app.wait_for("Visual Studio Code")?;
+    app.wait_for("Notepad")?;
+    app.wait_for("Microsoft Edge")?;
+
+    // Type initials "vsc" -> filters down to Visual Studio Code.
+    app.type_text("text:输入应用名称筛选...", "vsc")?;
+    app.wait_for_gone("Notepad", std::time::Duration::from_secs(1))?;
+    assert!(app.screen().shows("Visual Studio Code"));
+
+    // Submit launches the top match.
+    app.submit("text:vsc")?;
+    app.wait_for("text:launched:Visual Studio Code")?;
+
+    // Empty match shows empty state.
+    app.clear("text:vsc")?;
+    app.type_text("text:输入应用名称筛选...", "nonexistent_app_xyz")?;
+    app.wait_for("未找到匹配的应用")?;
+
+    // Clear and filter "edge" -> press row directly.
+    app.clear("text:nonexistent_app_xyz")?;
+    app.type_text("text:输入应用名称筛选...", "edge")?;
+    app.wait_for("Microsoft Edge")?;
+    app.press("Microsoft Edge")?;
+    app.wait_for("text:launched:Microsoft Edge")?;
+
+    Ok(())
+}

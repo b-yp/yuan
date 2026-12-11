@@ -1,12 +1,9 @@
-// The Rust root tested from TypeScript: `nsh test` runs this file in a
-// headless runner it builds with the crate, and `open(".")` starts the root
-// (`nsh.json` "root").
 import { expect, open, test } from "nsh/test";
 
-test("counts taps", async () => {
+test("renders launcher search input and accepts filter text", async () => {
   const app = await open(".");
-  expect(app.texts()).toContain("Count: 0");
-  await app.press("Tap");
-  await app.press("Tap");
-  expect(app.texts()).toContain("Count: 2");
+  await app.waitFor("text:输入应用名称筛选...");
+  await app.type("text:输入应用名称筛选...", "nonexistent_app_xyz");
+  await app.waitFor("未找到匹配的应用");
+  expect(app.texts()).toContain("未找到匹配的应用");
 });

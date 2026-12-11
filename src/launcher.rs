@@ -1,0 +1,270 @@
+//! Launcher popup window, search panel, and background application indexing.
+
+use std::collections::HashMap;
+
+use nsh_base::{input, theme};
+use nsh_core::desktop::{WindowAttributes, WindowKind, WindowPosition};
+use nsh_core::element::ImageSrc;
+use nsh_core::element::desktop::{current_window, window as app_window};
+use nsh_core::prelude::*;
+
+use crate::apps::{self, AppEntry};
+use crate::ui::{app_row, search_icon};
+
+/// Spawns background application scanning followed by asynchronous icon loading.
+pub fn load_apps_async(all_apps: Signal<Vec<AppEntry>>, loading: Signal<bool>) {
+    #[cfg(not(target_arch = "wasm32"))]
+    spawn(async move {
+        if let Ok(scanned) = blocking(apps::scan_installed_apps).await {
+            let targets: Vec<String> = scanned
+                .iter()
+                .map(|app| app.launch_target.clone())
+                .collect();
+            all_apps.set(scanned);
+            loading.set(false);
+
+            if !targets.is_empty() {
+                if let Ok(icons) = blocking(move || apps::load_app_icons(targets)).await {
+                    let icon_map: HashMap<String, ImageSrc> = icons.into_iter().collect();
+                    all_apps.update(|items| {
+                        for item in items.iter_mut() {
+                            if let Some(src) = icon_map.get(&item.launch_target) {
+                                item.icon = Some(src.clone());
+                            }
+                        }
+                    });
+                }
+            }
+        } else {
+            loading.set(false);
+        }
+    });
+}
+
+/// Launcher popup window wrapping [`launcher_panel`].
+pub fn launcher_window<F1, F2, F3>(
+    open: Signal<bool>,
+    all_apps: Signal<Vec<AppEntry>>,
+    loading: Signal<bool>,
+    query: Signal<String>,
+    on_close: F1,
+    on_translate: F2,
+    on_launch: F3,
+) -> impl IntoElement
+where
+    F1: Fn() + Copy + 'static,
+    F2: Fn(Option<String>) + Copy + 'static,
+    F3: Fn(&AppEntry) + Copy + 'static,
+{
+    let mut attrs = WindowAttributes::default();
+    attrs.transparent = Some(true);
+
+    app_window()
+        .id("launcher")
+        .kind(WindowKind::Popup)
+        .attributes(attrs)
+        .default_size(size(px(640.0), px(420.0)))
+        .default_position(WindowPosition::Center)
+        .open(open)
+        .on_open_change(move |change| open.set(change.open))
+        .content(move || {
+            current_window().focus();
+            launcher_panel(
+                all_apps,
+                loading,
+                query,
+                on_close,
+                on_translate,
+                on_launch,
+            )
+        })
+}
+
+/// Launcher panel: search input + virtualized filtered application list.
+pub fn launcher_panel<F1, F2, F3>(
+    all_apps: Signal<Vec<AppEntry>>,
+    loading: Signal<bool>,
+    query: Signal<String>,
+    on_close: F1,
+    on_translate: F2,
+    on_launch: F3,
+) -> impl IntoElement
+where
+    F1: Fn() + Copy + 'static,
+    F2: Fn(Option<String>) + Copy + 'static,
+    F3: Fn(&AppEntry) + Copy + 'static,
+{
+    let selected_index = signal(0usize);
+    let composing = signal(false);
+    let list_ref = element_ref();
+
+    let filtered_apps = computed(move || {
+        let q = query.get();
+        all_apps.with(|list| apps::filter_apps(list, &q))
+    });
+
+    let move_selection = move |delta: isize| {
+        let count = filtered_apps.with(Vec::len);
+        if count == 0 {
+            selected_index.set(0);
+            return;
+        }
+        let current = selected_index.get_untracked().min(count - 1);
+        let next = if delta < 0 {
+            current.saturating_sub(delta.unsigned_abs())
+        } else {
+            (current + delta as usize).min(count - 1)
+        };
+        selected_index.set(next);
+        list_ref.scroll_to_index(next as u32, percentage(0.5), px(0.0), true);
+    };
+
+    let submit_current = move |value: &str| {
+        let trimmed = value.trim();
+        let (cmd, arg) = trimmed
+            .split_once(char::is_whitespace)
+            .map_or((trimmed, None), |(c, a)| (c, Some(a.to_owned())));
+        if cmd.eq_ignore_ascii_case("translate") {
+            on_translate(arg);
+            return;
+        }
+
+        let target_app = filtered_apps.with(|items| {
+            if items.is_empty() {
+                None
+            } else {
+                let idx = selected_index.get_untracked().min(items.len() - 1);
+                Some(items[idx].clone())
+            }
+        });
+        if let Some(app) = target_app {
+            on_launch(&app);
+        }
+    };
+
+    let empty_view = move || {
+        let label = move || {
+            if loading.get() {
+                SharedString::from("正在扫描已安装应用…")
+            } else if query.with(|q| q.trim().is_empty()) {
+                SharedString::from("暂无可用应用")
+            } else {
+                SharedString::from("未找到匹配的应用")
+            }
+        };
+        view()
+            .flex_1()
+            .py_8()
+            .items_center()
+            .justify_center()
+            .child(
+                text(label)
+                    .text_sm()
+                    .text_color(move || theme().muted_foreground),
+            )
+    };
+
+    view()
+        .flex_1()
+        .windows_backdrop(nsh_core::WindowsBackdrop::default())
+        .bg(move || theme().popover.opacity(0.85))
+        .border_1()
+        .border_color(move || theme().border)
+        .rounded(px(12.0))
+        .flex_col()
+        .on_key_down(move |event: &nsh_core::KeyEvent| {
+            if event.key == "Escape" {
+                on_close();
+            } else if event.modifiers.ctrl
+                && event.modifiers.shift
+                && event.key.eq_ignore_ascii_case("t")
+            {
+                on_translate(None);
+            }
+        })
+        .child(
+            view()
+                .h(px(56.0))
+                .px_4()
+                .flex_row()
+                .items_center()
+                .gap_3()
+                .child(search_icon())
+                .child(
+                    input()
+                        .flex_1()
+                        .auto_focus(true)
+                        .placeholder("输入应用名称筛选...")
+                        .placeholder_color(|| color(theme().muted_foreground))
+                        .caret_color(|| color(theme().primary))
+                        .submit_behavior(SubmitBehavior::Submit)
+                        .value(query)
+                        .on_composition_change(move |event: &Composition| {
+                            composing.set(event.composing);
+                        })
+                        .on_change(move |value: &str| {
+                            query.set(value.to_owned());
+                            if !composing.get_untracked() {
+                                selected_index.set(0);
+                            }
+                        })
+                        .on_submit(move |value: &str| {
+                            submit_current(value);
+                        })
+                        .on_key_press(move |key: &str| match key {
+                            "Escape" => on_close(),
+                            "ArrowDown" => move_selection(1),
+                            "ArrowUp" => move_selection(-1),
+                            _ => {}
+                        })
+                        .text_size(px(18.0))
+                        .text_color(move || theme().foreground)
+                        .w_full(),
+                ),
+        )
+        .child(view().h(px(1.0)).w_full().bg(move || theme().border))
+        .child(
+            view()
+                .flex_1()
+                .min_h(px(0.0))
+                .p_2()
+                .child(
+                    virtual_list(
+                        move || filtered_apps.with(Vec::len),
+                        move |at| {
+                            let entry = computed(move || {
+                                filtered_apps.with(|items| items.get(at.index()).cloned())
+                            });
+                            app_row(
+                                move || {
+                                    entry.with(|e| {
+                                        e.as_ref().map(|a| a.name.clone()).unwrap_or_default()
+                                    })
+                                },
+                                move || {
+                                    entry.with(|e| {
+                                        e.as_ref().map(|a| a.subtitle.clone()).unwrap_or_default()
+                                    })
+                                },
+                                move || entry.with(|e| e.as_ref().and_then(|a| a.icon.clone())),
+                                move || selected_index.get() == at.index(),
+                                move || {
+                                    if let Some(app) = entry.get_untracked() {
+                                        on_launch(&app);
+                                    }
+                                },
+                            )
+                        },
+                    )
+                    .keys(move || {
+                        filtered_apps
+                            .with(|items| items.iter().map(|a| a.id.clone()).collect::<Vec<_>>())
+                    })
+                    .estimated_item_size(px(44.0))
+                    .row_gap(px(2.0))
+                    .empty(empty_view())
+                    .element_ref(&list_ref)
+                    .flex_1(),
+                ),
+        )
+}
