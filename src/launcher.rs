@@ -9,7 +9,7 @@ use nsh_core::element::desktop::{current_window, window as app_window};
 use nsh_core::prelude::*;
 
 use crate::apps::{self, AppEntry};
-use crate::ui::{app_row, search_icon};
+use crate::ui::{app_row, search_icon, status_bar};
 
 /// Spawns background application scanning followed by asynchronous icon loading.
 pub fn load_apps_async(all_apps: Signal<Vec<AppEntry>>, loading: Signal<bool>) {
@@ -275,4 +275,37 @@ where
                     .flex_1(),
                 ),
         )
+        .child(status_bar(
+            move || {
+                if loading.get() {
+                    SharedString::from("正在扫描应用…")
+                } else {
+                    let count = filtered_apps.with(Vec::len);
+                    let has_query = query.with(|q| !q.trim().is_empty());
+                    if has_query {
+                        if count == 0 {
+                            SharedString::from("无匹配结果")
+                        } else {
+                            SharedString::from(format!("匹配 {count} 个结果"))
+                        }
+                    } else {
+                        SharedString::from(format!("共 {count} 个应用"))
+                    }
+                }
+            },
+            move || {
+                let is_translate = query.with(|q| {
+                    let trimmed = q.trim();
+                    let cmd = trimmed
+                        .split_once(char::is_whitespace)
+                        .map_or(trimmed, |(c, _)| c);
+                    cmd.eq_ignore_ascii_case("translate")
+                });
+                if is_translate {
+                    SharedString::from("翻译")
+                } else {
+                    SharedString::from("打开")
+                }
+            },
+        ))
 }

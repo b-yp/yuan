@@ -57,15 +57,17 @@ fn filters_and_launches_apps_with_keyboard_and_press() -> Result<(), String> {
     })
     .unwrap();
 
-    // All sample apps are initially visible.
+    // All sample apps are initially visible and status bar shows total count.
     app.wait_for("Visual Studio Code")?;
     app.wait_for("Notepad")?;
     app.wait_for("Microsoft Edge")?;
+    app.wait_for("共 3 个应用")?;
 
-    // Type initials "vsc" -> filters down to Visual Studio Code.
+    // Type initials "vsc" -> filters down to Visual Studio Code and updates status bar.
     app.type_text("text:输入应用名称筛选...", "vsc")?;
     app.wait_for_gone("Notepad", std::time::Duration::from_secs(1))?;
     assert!(app.screen().shows("Visual Studio Code"));
+    app.wait_for("匹配 1 个结果")?;
 
     // Submit launches the top match.
     app.submit("text:vsc")?;
@@ -78,12 +80,18 @@ fn filters_and_launches_apps_with_keyboard_and_press() -> Result<(), String> {
     app.submit("text:输入应用名称筛选...")?;
     app.wait_for("text:launched:Notepad")?;
 
-    // Empty match shows empty state.
+    // Empty match shows empty state and status bar reflects zero matches.
     app.type_text("text:输入应用名称筛选...", "nonexistent_app_xyz")?;
     app.wait_for("未找到匹配的应用")?;
+    app.wait_for("无匹配结果")?;
+
+    // Typing `translate` switches the enter hint to "翻译".
+    app.clear("text:nonexistent_app_xyz")?;
+    app.type_text("text:输入应用名称筛选...", "translate hello")?;
+    app.wait_for("翻译")?;
 
     // Clear and filter "edge" -> press row directly.
-    app.clear("text:nonexistent_app_xyz")?;
+    app.clear("text:translate hello")?;
     app.type_text("text:输入应用名称筛选...", "edge")?;
     app.wait_for("Microsoft Edge")?;
     app.press("Microsoft Edge")?;
