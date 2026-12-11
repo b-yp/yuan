@@ -71,8 +71,14 @@ fn filters_and_launches_apps_with_keyboard_and_press() -> Result<(), String> {
     app.submit("text:vsc")?;
     app.wait_for("text:launched:Visual Studio Code")?;
 
-    // Empty match shows empty state.
+    // Clear and test keyboard ArrowDown / ArrowUp selection.
     app.clear("text:vsc")?;
+    app.wait_for("Notepad")?;
+    app.press_key("down")?;
+    app.submit("text:输入应用名称筛选...")?;
+    app.wait_for("text:launched:Notepad")?;
+
+    // Empty match shows empty state.
     app.type_text("text:输入应用名称筛选...", "nonexistent_app_xyz")?;
     app.wait_for("未找到匹配的应用")?;
 

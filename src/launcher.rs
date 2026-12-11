@@ -119,6 +119,15 @@ where
         list_ref.scroll_to_index(next as u32, percentage(0.5), px(0.0), true);
     };
 
+    let nav_options = KeyOptions {
+        when: nsh_core::keymap::When::Always,
+        repeat: true,
+        for_focus: true,
+        ..Default::default()
+    };
+    on_key_with("down", nav_options.clone(), move |_| move_selection(1));
+    on_key_with("up", nav_options, move |_| move_selection(-1));
+
     let submit_current = move |value: &str| {
         let trimmed = value.trim();
         let (cmd, arg) = trimmed
@@ -211,11 +220,10 @@ where
                         .on_submit(move |value: &str| {
                             submit_current(value);
                         })
-                        .on_key_press(move |key: &str| match key {
-                            "Escape" => on_close(),
-                            "ArrowDown" => move_selection(1),
-                            "ArrowUp" => move_selection(-1),
-                            _ => {}
+                        .on_key_press(move |key: &str| {
+                            if key == "Escape" {
+                                on_close();
+                            }
                         })
                         .text_size(px(18.0))
                         .text_color(move || theme().foreground)
