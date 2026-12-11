@@ -24,6 +24,8 @@ where
     F5: Fn() + 'static,
 {
     let name_text = text(name)
+        .flex_1()
+        .min_w(px(0.0))
         .text_sm()
         .font_weight(FontWeight::MEDIUM)
         .number_of_lines(1)
@@ -71,13 +73,6 @@ where
                         .object_fit(ResizeMode::Contain),
                 ),
         )
-        .child(
-            view()
-                .flex_1()
-                .min_w(px(0.0))
-                .flex_col()
-                .justify_center()
-                .child(name_text)
-                .child(subtitle_text),
-        )
+        .child(name_text)
+        .child(subtitle_text)
 }
