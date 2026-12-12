@@ -7,18 +7,18 @@ publish = false
 [workspace]
 
 [dependencies]
-nsh-core = "0.8.0"
-nsh-base = "0.8.0"
+nsh-core = "0.9.0"
+nsh-base = "0.9.0"
 env_logger = "0.11"
 
 [target.'cfg(target_os = "linux")'.dependencies]
-nsh-platform-linux = { version = "0.8.0", default-features = false, features = ["shader", "editor", "emoji-picker", "highlight", "math", "plot", "rich-editor", "term", "websocket", "updater", "svg", "net", "sound", "webview"] }
+nsh-platform-linux = { version = "0.9.0", default-features = false, features = ["shader", "editor", "emoji-picker", "highlight", "math", "plot", "rich-editor", "term", "websocket", "updater", "svg", "net", "sound", "webview"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
-nsh-platform-macos = { version = "0.8.0", default-features = false, features = ["shader", "editor", "emoji-picker", "highlight", "math", "plot", "rich-editor", "term", "websocket", "updater", "svg"] }
+nsh-platform-macos = { version = "0.9.0", default-features = false, features = ["shader", "editor", "emoji-picker", "highlight", "math", "plot", "rich-editor", "term", "websocket", "updater", "svg"] }
 
 [target.'cfg(target_os = "windows")'.dependencies]
-nsh-platform-windows = { version = "0.8.0", default-features = false, features = ["shader", "editor", "emoji-picker", "highlight", "math", "plot", "rich-editor", "term", "websocket", "updater", "svg", "net", "webview"] }
+nsh-platform-windows = { version = "0.9.0", default-features = false, features = ["shader", "editor", "emoji-picker", "highlight", "math", "plot", "rich-editor", "term", "websocket", "updater", "svg", "net", "webview"] }
 windows = { version = "0.62", features = [
     "Win32_Foundation",
     "Win32_Graphics_Gdi",
@@ -28,5 +28,5 @@ windows = { version = "0.62", features = [
 ] }
 
 [dev-dependencies]
-nsh-engine = { version = "0.8.0", default-features = false }
-nsh-testing = { version = "0.8.0", default-features = false }
+nsh-engine = { version = "0.9.0", default-features = false }
+nsh-testing = { version = "0.9.0", default-features = false }

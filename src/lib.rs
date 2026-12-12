@@ -46,7 +46,7 @@ pub fn App() -> impl IntoElement {
             return;
         }
         spawn(async move {
-            let clip = clipboard_string().await;
+            let clip = clipboard_text().await;
             translate_url.set(translate::build_translate_url(&clip));
             translate_open.set(true);
         });

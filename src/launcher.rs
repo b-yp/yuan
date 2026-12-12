@@ -237,7 +237,7 @@ where
                 .min_h(px(0.0))
                 .p_2()
                 .child(
-                    virtual_list(
+                    list(
                         move || filtered_apps.with(Vec::len),
                         move |at| {
                             let entry = computed(move || {
