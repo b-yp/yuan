@@ -3,7 +3,7 @@
 use nsh_core::element::ImageSrc;
 use nsh_core::element::desktop::{MenuItem, quit, set_tray, tray};
 
-const TRAY_SVG: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>"#;
+const TRAY_SVG: &str = include_str!("../assets/tray-icon.svg");
 
 /// Registers the application's system tray icon and menu actions.
 pub fn setup_tray<F1, F2>(on_toggle_launcher: F1, on_translate: F2)

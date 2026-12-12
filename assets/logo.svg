@@ -1,0 +1,71 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" fill="none">
+  <defs>
+    <!-- Eclipse ring main gradient (top-left warm white -> cyan -> indigo -> shadow) -->
+    <linearGradient id="ring-grad" x1="16%" y1="14%" x2="86%" y2="86%">
+      <stop offset="0%" stop-color="#FFF5E1" stop-opacity="1" />
+      <stop offset="26%" stop-color="#8CE0FF" stop-opacity="0.98" />
+      <stop offset="52%" stop-color="#5B8EFF" stop-opacity="0.88" />
+      <stop offset="78%" stop-color="#6B5CE7" stop-opacity="0.42" />
+      <stop offset="100%" stop-color="#475569" stop-opacity="0.12" />
+    </linearGradient>
+
+    <!-- Outer ambient glow gradient -->
+    <linearGradient id="glow-grad" x1="16%" y1="14%" x2="86%" y2="86%">
+      <stop offset="0%" stop-color="#FFE6B8" stop-opacity="0.85" />
+      <stop offset="30%" stop-color="#56CCF2" stop-opacity="0.75" />
+      <stop offset="65%" stop-color="#6366F1" stop-opacity="0.38" />
+      <stop offset="100%" stop-color="#312E81" stop-opacity="0" />
+    </linearGradient>
+
+    <!-- Soft blur for outer ring glow -->
+    <filter id="ring-glow" x="-40%" y="-40%" width="180%" height="180%">
+      <feGaussianBlur stdDeviation="18" result="blur" />
+    </filter>
+
+    <!-- Tighter crisp bloom around the bright arc -->
+    <filter id="ring-bloom" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="6" result="blur" />
+    </filter>
+  </defs>
+
+  <!-- Subtle base ring so the shadow side keeps a clean silhouette -->
+  <circle cx="256" cy="256" r="168" stroke="#64748B" stroke-opacity="0.22" stroke-width="12" />
+
+  <!-- Wide ambient outer glow -->
+  <circle
+    cx="256"
+    cy="256"
+    r="168"
+    stroke="url(#glow-grad)"
+    stroke-width="26"
+    filter="url(#ring-glow)"
+  />
+
+  <!-- Tighter luminous bloom -->
+  <circle
+    cx="256"
+    cy="256"
+    r="168"
+    stroke="url(#ring-grad)"
+    stroke-width="16"
+    filter="url(#ring-bloom)"
+  />
+
+  <!-- Main crisp glowing ring -->
+  <circle
+    cx="256"
+    cy="256"
+    r="168"
+    stroke="url(#ring-grad)"
+    stroke-width="12"
+  />
+
+  <!-- Inner specular highlight on the bright top-left arc -->
+  <path
+    d="M 103.7 327.0 A 168 168 0 0 1 327.0 103.7"
+    stroke="#FFFDF7"
+    stroke-opacity="0.78"
+    stroke-width="3"
+    stroke-linecap="round"
+  />
+</svg>

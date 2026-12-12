@@ -4,6 +4,8 @@ use nsh_base::theme;
 use nsh_core::element::{ImageSrc, Svg, svg};
 use nsh_core::prelude::*;
 
+const BRAND_LOGO_SVG: &str = include_str!("../../assets/logo.svg");
+
 const SEARCH_SVG: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>"#;
 
 const APP_SVG: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="8" height="8" rx="2"/><rect x="13" y="3" width="8" height="8" rx="2"/><rect x="3" y="13" width="8" height="8" rx="2"/><rect x="13" y="13" width="8" height="8" rx="2"/></svg>"#;
@@ -38,4 +40,9 @@ pub fn enter_icon() -> Svg {
     svg(ImageSrc::svg_markup(ENTER_SVG))
         .size(px(12.0))
         .text_color(move || theme().foreground.opacity(0.85))
+}
+
+/// Brand logo SVG rendered at the given pixel size.
+pub fn brand_logo(size: f32) -> Svg {
+    svg(ImageSrc::svg_markup(BRAND_LOGO_SVG)).size(px(size))
 }

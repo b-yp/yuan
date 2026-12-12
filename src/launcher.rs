@@ -9,7 +9,7 @@ use nsh_core::element::desktop::{current_window, window as app_window};
 use nsh_core::prelude::*;
 
 use crate::apps::{self, AppEntry};
-use crate::ui::{app_row, search_icon, status_bar};
+use crate::ui::{app_row, brand_logo, search_icon, status_bar};
 
 /// Spawns background application scanning followed by asynchronous icon loading.
 pub fn load_apps_async(all_apps: Signal<Vec<AppEntry>>, loading: Signal<bool>) {
@@ -228,7 +228,8 @@ where
                         .text_size(px(18.0))
                         .text_color(move || theme().foreground)
                         .w_full(),
-                ),
+                )
+                .child(brand_logo(32.0)),
         )
         .child(view().h(px(1.0)).w_full().bg(move || theme().border))
         .child(
