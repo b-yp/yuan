@@ -16,15 +16,25 @@ pub fn load_apps_async(all_apps: Signal<Vec<AppEntry>>, loading: Signal<bool>) {
     #[cfg(not(target_arch = "wasm32"))]
     spawn(async move {
         if let Ok(scanned) = blocking(apps::scan_installed_apps).await {
-            let targets: Vec<String> = scanned
+            let mut targets: Vec<String> = scanned
                 .iter()
                 .map(|app| app.launch_target.clone())
                 .collect();
             all_apps.set(scanned);
             loading.set(false);
 
-            if !targets.is_empty() {
-                if let Ok(icons) = blocking(move || apps::load_app_icons(targets)).await {
+            const FIRST_BATCH: usize = 16;
+            let rest = if targets.len() > FIRST_BATCH {
+                targets.split_off(FIRST_BATCH)
+            } else {
+                Vec::new()
+            };
+
+            for batch in [targets, rest] {
+                if batch.is_empty() {
+                    continue;
+                }
+                if let Ok(icons) = blocking(move || apps::load_app_icons(batch)).await {
                     let icon_map: HashMap<String, ImageSrc> = icons.into_iter().collect();
                     all_apps.update(|items| {
                         for item in items.iter_mut() {

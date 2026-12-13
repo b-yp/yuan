@@ -1,5 +1,7 @@
 //! Cross-platform application discovery, filtering, and launching.
 
+#[cfg(target_os = "macos")]
+mod macos;
 #[cfg(target_os = "windows")]
 mod windows;
 
@@ -19,11 +21,15 @@ pub struct AppEntry {
 
 /// Scans installed applications for the current platform.
 pub fn scan_installed_apps() -> Vec<AppEntry> {
+    #[cfg(target_os = "macos")]
+    {
+        macos::scan_apps()
+    }
     #[cfg(target_os = "windows")]
     {
         windows::scan_apps()
     }
-    #[cfg(not(target_os = "windows"))]
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
     {
         Vec::new()
     }
@@ -31,11 +37,15 @@ pub fn scan_installed_apps() -> Vec<AppEntry> {
 
 /// Loads application icons in batch for the given `launch_target` values.
 pub fn load_app_icons(targets: Vec<String>) -> Vec<(String, ImageSrc)> {
+    #[cfg(target_os = "macos")]
+    {
+        macos::load_icons(targets)
+    }
     #[cfg(target_os = "windows")]
     {
         windows::load_icons(targets)
     }
-    #[cfg(not(target_os = "windows"))]
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
     {
         let _ = targets;
         Vec::new()
@@ -44,11 +54,15 @@ pub fn load_app_icons(targets: Vec<String>) -> Vec<(String, ImageSrc)> {
 
 /// Launches the given application target on the current platform.
 pub fn launch_app(target: &str) -> Result<(), String> {
+    #[cfg(target_os = "macos")]
+    {
+        macos::open_app(target)
+    }
     #[cfg(target_os = "windows")]
     {
         windows::open_app(target)
     }
-    #[cfg(not(target_os = "windows"))]
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
     {
         let _ = target;
         Err("当前平台暂未实现应用启动".to_owned())
