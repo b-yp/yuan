@@ -14,6 +14,10 @@ const ARROW_UP_DOWN_SVG: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewB
 
 const ENTER_SVG: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 10 4 15 9 20"/><path d="M20 4v7a4 4 0 0 1-4 4H4"/></svg>"#;
 
+const INFO_SVG: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg>"#;
+
+const EXTERNAL_LINK_SVG: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></svg>"#;
+
 /// Search magnifier icon styled with muted foreground token.
 pub fn search_icon() -> Svg {
     svg(ImageSrc::svg_markup(SEARCH_SVG))
@@ -45,4 +49,18 @@ pub fn enter_icon() -> Svg {
 /// Brand logo SVG rendered at the given pixel size.
 pub fn brand_logo(size: f32) -> Svg {
     svg(ImageSrc::svg_markup(BRAND_LOGO_SVG)).size(px(size))
+}
+
+/// 关于页面的信息图标。
+pub fn about_icon() -> Svg {
+    svg(ImageSrc::svg_markup(INFO_SVG))
+        .size(px(16.0))
+        .text_color(move || theme().foreground)
+}
+
+/// 外部链接指示图标。
+pub fn external_link_icon() -> Svg {
+    svg(ImageSrc::svg_markup(EXTERNAL_LINK_SVG))
+        .size(px(14.0))
+        .text_color(move || theme().primary)
 }

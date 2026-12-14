@@ -1,5 +1,5 @@
 use nsh_app_yuan::apps::AppEntry;
-use nsh_app_yuan::launcher_panel;
+use nsh_app_yuan::{launcher_panel, settings_panel};
 use nsh_core::prelude::*;
 use nsh_engine::{EngineConfig, Points, Root, Size};
 use nsh_testing::Headless;
@@ -35,6 +35,7 @@ fn TestLauncher() -> impl IntoElement {
     let loading = signal(false);
     let query = signal(String::new());
     let launched = signal(SharedString::from("none"));
+    let settings_opened = signal(false);
 
     view().flex_1().child(
         view().flex_1().child(launcher_panel(
@@ -44,9 +45,11 @@ fn TestLauncher() -> impl IntoElement {
             || {},
             |_| {},
             move |app| launched.set(app.name.clone()),
+            move || settings_opened.set(true),
         )),
     )
     .child(text(move || format!("launched:{}", launched.get())))
+    .child(text(move || format!("settings:{}", settings_opened.get())))
 }
 
 #[test]
@@ -96,6 +99,38 @@ fn filters_and_launches_apps_with_keyboard_and_press() -> Result<(), String> {
     app.wait_for("Microsoft Edge")?;
     app.press("Microsoft Edge")?;
     app.wait_for("text:launched:Microsoft Edge")?;
+
+    // Pressing the logo button triggers opening settings.
+    app.press("label:打开设置")?;
+    app.wait_for("text:settings:true")?;
+
+    Ok(())
+}
+
+#[component]
+fn TestSettings() -> impl IntoElement {
+    let closed = signal(false);
+    view()
+        .flex_1()
+        .child(settings_panel(move || closed.set(true)))
+        .child(text(move || format!("closed:{}", closed.get())))
+}
+
+#[test]
+fn renders_settings_panel_about_page() -> Result<(), String> {
+    let mut app = Headless::start(EngineConfig {
+        viewport: Size::new(Points(720.0), Points(500.0)),
+        ..EngineConfig::new(Root::of::<TestSettings>())
+    })
+    .unwrap();
+
+    app.wait_for("设置")?;
+    app.wait_for("关于")?;
+    app.wait_for("Yuan")?;
+    app.wait_for("轻量、高效的桌面应用启动器与效率工具")?;
+    app.wait_for("Rust · Native Shell")?;
+    app.wait_for("GitHub 仓库")?;
+    app.wait_for("github.com/b-yp/yuan")?;
 
     Ok(())
 }

@@ -9,7 +9,7 @@ use nsh_core::element::desktop::{current_window, window as app_window};
 use nsh_core::prelude::*;
 
 use crate::apps::{self, AppEntry};
-use crate::ui::{app_row, brand_logo, search_icon, status_bar};
+use crate::ui::{app_row, logo_button, search_icon, status_bar};
 
 /// Spawns background application scanning followed by asynchronous icon loading.
 pub fn load_apps_async(all_apps: Signal<Vec<AppEntry>>, loading: Signal<bool>) {
@@ -52,7 +52,7 @@ pub fn load_apps_async(all_apps: Signal<Vec<AppEntry>>, loading: Signal<bool>) {
 }
 
 /// Launcher popup window wrapping [`launcher_panel`].
-pub fn launcher_window<F1, F2, F3>(
+pub fn launcher_window<F1, F2, F3, F4>(
     open: Signal<bool>,
     all_apps: Signal<Vec<AppEntry>>,
     loading: Signal<bool>,
@@ -60,11 +60,13 @@ pub fn launcher_window<F1, F2, F3>(
     on_close: F1,
     on_translate: F2,
     on_launch: F3,
+    on_open_settings: F4,
 ) -> impl IntoElement
 where
     F1: Fn() + Copy + 'static,
     F2: Fn(Option<String>) + Copy + 'static,
     F3: Fn(&AppEntry) + Copy + 'static,
+    F4: Fn() + Copy + 'static,
 {
     let mut attrs = WindowAttributes::default();
     attrs.transparent = Some(true);
@@ -86,23 +88,26 @@ where
                 on_close,
                 on_translate,
                 on_launch,
+                on_open_settings,
             )
         })
 }
 
 /// Launcher panel: search input + virtualized filtered application list.
-pub fn launcher_panel<F1, F2, F3>(
+pub fn launcher_panel<F1, F2, F3, F4>(
     all_apps: Signal<Vec<AppEntry>>,
     loading: Signal<bool>,
     query: Signal<String>,
     on_close: F1,
     on_translate: F2,
     on_launch: F3,
+    on_open_settings: F4,
 ) -> impl IntoElement
 where
     F1: Fn() + Copy + 'static,
     F2: Fn(Option<String>) + Copy + 'static,
     F3: Fn(&AppEntry) + Copy + 'static,
+    F4: Fn() + Copy + 'static,
 {
     let selected_index = signal(0usize);
     let composing = signal(false);
@@ -239,7 +244,7 @@ where
                         .text_color(move || theme().foreground)
                         .w_full(),
                 )
-                .child(brand_logo(32.0)),
+                .child(logo_button(32.0, "打开设置", on_open_settings)),
         )
         .child(view().h(px(1.0)).w_full().bg(move || theme().border))
         .child(

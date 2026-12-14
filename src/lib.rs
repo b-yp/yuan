@@ -2,6 +2,7 @@
 
 pub mod apps;
 pub mod launcher;
+pub mod settings;
 pub mod translate;
 pub mod tray;
 pub mod ui;
@@ -13,6 +14,7 @@ use nsh_core::prelude::*;
 use apps::AppEntry;
 
 pub use launcher::launcher_panel;
+pub use settings::settings_panel;
 
 /// The app's UI set (`nsh.json` `"rust"`): what a TSX entry may import from
 /// `yuan/native` (`README.md`, "Adding a TSX entry").
@@ -30,6 +32,7 @@ pub fn App() -> impl IntoElement {
 
     let open = signal(true);
     let translate_open = signal(false);
+    let settings_open = signal(false);
     let translate_url = signal("https://fanyi.sogou.com/".to_owned());
     let query = signal(String::new());
     let all_apps = signal(Vec::<AppEntry>::new());
@@ -62,6 +65,11 @@ pub fn App() -> impl IntoElement {
 
     let toggle_launcher = move || open.update(|visible| *visible = !*visible);
     let run_translate = move || open_translate_with(None);
+    let open_settings = move || {
+        open.set(false);
+        query.set(String::new());
+        settings_open.set(true);
+    };
 
     drop(register_global_shortcut("alt+space", toggle_launcher));
     drop(register_global_shortcut("ctrl+shift+t", move || {
@@ -84,8 +92,10 @@ pub fn App() -> impl IntoElement {
             move || open.set(false),
             open_translate_with,
             launch_selected,
+            open_settings,
         )
         .into_element(),
         translate::translate_window(translate_open, translate_url).into_element(),
+        settings::settings_window(settings_open).into_element(),
     ])
 }

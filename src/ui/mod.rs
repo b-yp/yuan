@@ -1,9 +1,13 @@
 //! Reusable UI layer for Yuan, wrapping `nsh_base` controls with theme tokens.
 
+pub mod button;
+pub mod card;
 pub mod icons;
 pub mod list_item;
 pub mod status_bar;
 
-pub use icons::{app_icon, brand_logo, search_icon};
+pub use button::{logo_button, sidebar_nav_item};
+pub use card::{info_row, link_row, settings_card};
+pub use icons::{about_icon, app_icon, brand_logo, search_icon};
 pub use list_item::app_row;
 pub use status_bar::status_bar;
