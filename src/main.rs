@@ -18,6 +18,11 @@ fn main() -> impl std::process::Termination {
             title: "yuan".to_owned(),
             #[cfg(any(target_os = "linux", target_os = "windows"))]
             app_id: "com.example.yuan".to_owned(),
+            #[cfg(target_os = "windows")]
+            icon: Some(std::path::PathBuf::from(concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/assets/icon.ico"
+            ))),
             size: (480, 640),
             ..Default::default()
         },
