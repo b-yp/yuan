@@ -5,6 +5,8 @@ mod macos;
 #[cfg(target_os = "windows")]
 mod windows;
 
+use ib_matcher::matcher::{IbMatcher, PinyinMatchConfig};
+use ib_matcher::pinyin::PinyinNotation;
 use nsh_core::element::ImageSrc;
 use nsh_core::prelude::SharedString;
 
@@ -21,6 +23,9 @@ pub struct AppEntry {
 
 /// Scans installed applications for the current platform.
 pub fn scan_installed_apps() -> Vec<AppEntry> {
+    // 在后台扫描线程预先初始化静态拼音词典，避免启动器首次按键输入时产生冷启动延迟。
+    warmup_pinyin_matcher();
+
     #[cfg(target_os = "macos")]
     {
         macos::scan_apps()
@@ -33,6 +38,19 @@ pub fn scan_installed_apps() -> Vec<AppEntry> {
     {
         Vec::new()
     }
+}
+
+fn build_pinyin_matcher(query: &str) -> IbMatcher<'_> {
+    IbMatcher::builder(query)
+        .pinyin(PinyinMatchConfig::notations(
+            PinyinNotation::Ascii | PinyinNotation::AsciiFirstLetter,
+        ))
+        .is_pattern_partial(true)
+        .build()
+}
+
+fn warmup_pinyin_matcher() {
+    let _ = build_pinyin_matcher("a");
 }
 
 /// Loads application icons in batch for the given `launch_target` values.
@@ -69,14 +87,22 @@ pub fn launch_app(target: &str) -> Result<(), String> {
     }
 }
 
-/// Filters and ranks `apps` against `query`.
+/// 根据 `query` 过滤并排序 `apps`。
 ///
-/// Ranking tiers:
-/// 1. Name starts with query (100)
-/// 2. Word initials or word boundary prefix match (80)
-/// 3. Name contains query as substring (60)
-/// 4. Keyword contains query as substring (40)
-/// 5. Ordered subsequence fuzzy match on name (20)
+/// 排序优先级：
+/// 1. 名称前缀直接匹配（100）
+/// 2. 名称起始处拼音匹配：全拼、首字母或混拼（90）
+/// 3. 英文单词首字母前缀匹配（80）
+/// 4. 名称包含子串匹配（60）
+/// 5. 名称内部拼音匹配（55）
+/// 6. 关键词包含或拼音匹配（40）
+/// 7. 名称有序子序列模糊匹配（20）
+///
+/// 备选轻量方案说明（仅需拼音首字母且追求极小体积/零依赖时）：
+/// 可用静态 `[u32; 20992]` 位掩码表覆盖 `U+4E00..=U+9FFF`（`.rodata` 约 82 KB，
+/// 用 26 个 bit 表示 `'a'..='z'` 以原生支持多音字），在 `scan_installed_apps` 阶段
+/// 通过 `O(1)` 数组索引 `TABLE[(ch as usize) - 0x4E00]` 为每个 `AppEntry`
+/// 预计算 `name_lower` 和 `initials`，从而让 `filter_apps` 退化为纯零分配的 ASCII 切片比较。
 pub fn filter_apps(apps: &[AppEntry], query: &str) -> Vec<AppEntry> {
     let trimmed = query.trim();
     if trimmed.is_empty() {
@@ -84,11 +110,13 @@ pub fn filter_apps(apps: &[AppEntry], query: &str) -> Vec<AppEntry> {
     }
 
     let q = trimmed.to_lowercase();
+    let matcher = build_pinyin_matcher(&q);
     let mut scored: Vec<(u8, String, usize)> = Vec::new();
 
     for (idx, app) in apps.iter().enumerate() {
-        if let Some(score) = match_score(app, &q) {
-            scored.push((score, app.name.to_lowercase(), idx));
+        let name_lower = app.name.to_lowercase();
+        if let Some(score) = match_score(app, &name_lower, &q, &matcher) {
+            scored.push((score, name_lower, idx));
         }
     }
 
@@ -99,14 +127,24 @@ pub fn filter_apps(apps: &[AppEntry], query: &str) -> Vec<AppEntry> {
         .collect()
 }
 
-fn match_score(app: &AppEntry, query_lower: &str) -> Option<u8> {
-    let name_lower = app.name.to_lowercase();
-
+fn match_score(
+    app: &AppEntry,
+    name_lower: &str,
+    query_lower: &str,
+    matcher: &IbMatcher<'_>,
+) -> Option<u8> {
     if name_lower.starts_with(query_lower) {
         return Some(100);
     }
 
-    if matches_word_initials(&name_lower, query_lower) {
+    let pinyin_match = matcher.find(app.name.as_ref());
+    if let Some(ref m) = pinyin_match
+        && m.start() == 0
+    {
+        return Some(90);
+    }
+
+    if matches_word_initials(name_lower, query_lower) {
         return Some(80);
     }
 
@@ -114,11 +152,19 @@ fn match_score(app: &AppEntry, query_lower: &str) -> Option<u8> {
         return Some(60);
     }
 
-    if app.keywords.iter().any(|kw| kw.contains(query_lower)) {
+    if pinyin_match.is_some() {
+        return Some(55);
+    }
+
+    if app
+        .keywords
+        .iter()
+        .any(|kw| kw.contains(query_lower) || matcher.is_match(kw.as_str()))
+    {
         return Some(40);
     }
 
-    if is_subsequence(query_lower, &name_lower) {
+    if is_subsequence(query_lower, name_lower) {
         return Some(20);
     }
 
@@ -195,5 +241,41 @@ mod tests {
         let result = filter_apps(&apps, "BROW");
         assert_eq!(result.len(), 1);
         assert_eq!(result[0].name.as_ref(), "Edge");
+    }
+
+    #[test]
+    fn matches_chinese_pinyin_initials_full_and_mixed() {
+        let apps = vec![
+            sample_app("企业微信", &[]),
+            sample_app("微信", &[]),
+            sample_app("腾讯会议", &[]),
+            sample_app("网易云音乐", &[]),
+        ];
+
+        // 首字母匹配：名称起始处命中的（"微信"）排在中间命中的（"企业微信"）之前。
+        let wx_results = filter_apps(&apps, "wx");
+        assert_eq!(wx_results.len(), 2);
+        assert_eq!(wx_results[0].name.as_ref(), "微信");
+        assert_eq!(wx_results[1].name.as_ref(), "企业微信");
+
+        // 全拼及不完整音节前缀匹配。
+        assert_eq!(filter_apps(&apps, "weixin")[0].name.as_ref(), "微信");
+        assert_eq!(filter_apps(&apps, "tengx")[0].name.as_ref(), "腾讯会议");
+
+        // 全拼 + 首字母混拼（"wxin" -> "微信"，"tengxhy" -> "腾讯会议"）。
+        assert_eq!(filter_apps(&apps, "wxin")[0].name.as_ref(), "微信");
+        assert_eq!(filter_apps(&apps, "tengxhy")[0].name.as_ref(), "腾讯会议");
+
+        // 多字首字母连续匹配（"wyyyy" -> "网易云音乐"）。
+        assert_eq!(filter_apps(&apps, "wyyyy")[0].name.as_ref(), "网易云音乐");
+    }
+
+    #[test]
+    fn matches_polyphone_pinyin_characters() {
+        let apps = vec![sample_app("重庆政务", &[]), sample_app("音乐播放器", &[])];
+
+        assert_eq!(filter_apps(&apps, "cq")[0].name.as_ref(), "重庆政务");
+        assert_eq!(filter_apps(&apps, "zq")[0].name.as_ref(), "重庆政务");
+        assert_eq!(filter_apps(&apps, "yybfq")[0].name.as_ref(), "音乐播放器");
     }
 }
