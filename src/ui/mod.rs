@@ -4,10 +4,12 @@ pub mod button;
 pub mod card;
 pub mod icons;
 pub mod list_item;
+pub mod shortcut;
 pub mod status_bar;
 
 pub use button::{logo_button, sidebar_nav_item};
-pub use card::{info_row, link_row, settings_card};
-pub use icons::{about_icon, app_icon, brand_logo, search_icon};
+pub use card::{info_row, link_row, section_title, setting_row, settings_card};
+pub use icons::{about_icon, app_icon, brand_logo, general_icon, rotate_ccw_icon, search_icon};
 pub use list_item::app_row;
+pub use shortcut::{reset_shortcut_button, shortcut_recorder};
 pub use status_bar::status_bar;

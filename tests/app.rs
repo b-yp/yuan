@@ -110,27 +110,77 @@ fn filters_and_launches_apps_with_keyboard_and_press() -> Result<(), String> {
 #[component]
 fn TestSettings() -> impl IntoElement {
     let closed = signal(false);
+    let launcher_shortcut = signal("alt+space".to_owned());
+    let shortcut_error = signal(None::<String>);
     view()
         .flex_1()
-        .child(settings_panel(move || closed.set(true)))
+        .child(settings_panel(
+            launcher_shortcut,
+            shortcut_error,
+            move |next| launcher_shortcut.set(next),
+            move || closed.set(true),
+        ))
+        .child(text(move || format!("shortcut:{}", launcher_shortcut.get())))
         .child(text(move || format!("closed:{}", closed.get())))
 }
 
 #[test]
-fn renders_settings_panel_about_page() -> Result<(), String> {
+fn renders_settings_panel_general_and_about_pages() -> Result<(), String> {
     let mut app = Headless::start(EngineConfig {
         viewport: Size::new(Points(720.0), Points(500.0)),
         ..EngineConfig::new(Root::of::<TestSettings>())
     })
     .unwrap();
 
+    // 默认进入「通用」页面，展示窗口快捷键设置
     app.wait_for("设置")?;
-    app.wait_for("关于")?;
+    app.wait_for("通用")?;
+    app.wait_for("窗口与快捷键")?;
+    app.wait_for("显示主窗口")?;
+    app.wait_for("text:shortcut:alt+space")?;
+
+    // 点击快捷键按钮进入录制态
+    app.press("Alt+Space")?;
+    app.wait_for("按下快捷键...")?;
+    app.wait_for("text:closed:false")?;
+
+    // 切换到「关于」页面（同时退出录制态）
+    app.press("label:关于")?;
     app.wait_for("Yuan")?;
     app.wait_for("轻量、高效的桌面应用启动器与效率工具")?;
     app.wait_for("Rust · Native Shell")?;
     app.wait_for("GitHub 仓库")?;
     app.wait_for("github.com/b-yp/yuan")?;
+
+    Ok(())
+}
+
+#[component]
+fn TestCustomShortcutSettings() -> impl IntoElement {
+    let launcher_shortcut = signal("ctrl+shift+k".to_owned());
+    let shortcut_error = signal(None::<String>);
+    view()
+        .flex_1()
+        .child(settings_panel(
+            launcher_shortcut,
+            shortcut_error,
+            move |next| launcher_shortcut.set(next),
+            || {},
+        ))
+        .child(text(move || format!("shortcut:{}", launcher_shortcut.get())))
+}
+
+#[test]
+fn resets_custom_launcher_shortcut_to_default() -> Result<(), String> {
+    let mut app = Headless::start(EngineConfig {
+        viewport: Size::new(Points(720.0), Points(500.0)),
+        ..EngineConfig::new(Root::of::<TestCustomShortcutSettings>())
+    })
+    .unwrap();
+
+    app.wait_for("text:shortcut:ctrl+shift+k")?;
+    app.press("label:恢复默认快捷键")?;
+    app.wait_for("text:shortcut:alt+space")?;
 
     Ok(())
 }

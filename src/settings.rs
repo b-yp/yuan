@@ -1,25 +1,31 @@
-//! 设置窗口与各设置子页面（目前包含「关于」页面，预留通用、快捷键等扩展）。
+//! 设置窗口与各设置子页面（包含「通用」与「关于」页面）。
 
 use nsh_base::theme;
 use nsh_core::desktop::{TitleBarOptions, TitleBarStyle, WindowAttributes, WindowKind, WindowPosition};
 use nsh_core::element::desktop::{current_window, title_bar, window as app_window};
 use nsh_core::prelude::*;
 
-use crate::ui::{about_icon, brand_logo, info_row, link_row, settings_card, sidebar_nav_item};
+use crate::shortcut::DEFAULT_LAUNCHER_SHORTCUT;
+use crate::ui::{
+    about_icon, brand_logo, general_icon, info_row, link_row, reset_shortcut_button, section_title,
+    setting_row, settings_card, shortcut_recorder, sidebar_nav_item,
+};
 
-/// 设置页面导航分类。后期新增设置项（如通用、快捷键、快捷访问）只需在此枚举补充即可。
+/// 设置页面导航分类。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SettingsTab {
+    General,
     About,
 }
 
 impl SettingsTab {
     /// 侧边栏展示的全部设置分类。
-    pub const ALL: &'static [SettingsTab] = &[SettingsTab::About];
+    pub const ALL: &'static [SettingsTab] = &[SettingsTab::General, SettingsTab::About];
 
     /// 返回分类显示名称。
     pub const fn label(self) -> &'static str {
         match self {
+            SettingsTab::General => "通用",
             SettingsTab::About => "关于",
         }
     }
@@ -27,13 +33,22 @@ impl SettingsTab {
     /// 返回分类对应的导航图标。
     fn icon(self) -> impl IntoElement {
         match self {
+            SettingsTab::General => general_icon(),
             SettingsTab::About => about_icon(),
         }
     }
 }
 
 /// 构建独立设置窗口。
-pub fn settings_window(open: Signal<bool>) -> impl IntoElement {
+pub fn settings_window<F>(
+    open: Signal<bool>,
+    launcher_shortcut: Signal<String>,
+    shortcut_error: Signal<Option<String>>,
+    on_update_shortcut: F,
+) -> impl IntoElement
+where
+    F: Fn(String) + Copy + 'static,
+{
     let mut title_bar_opts = TitleBarOptions::default();
     title_bar_opts.style = TitleBarStyle::Hidden;
     title_bar_opts.height = Some(px(40.0));
@@ -52,16 +67,28 @@ pub fn settings_window(open: Signal<bool>) -> impl IntoElement {
         .on_open_change(move |change| open.set(change.open))
         .content(move || {
             current_window().focus();
-            settings_panel(move || open.set(false))
+            settings_panel(
+                launcher_shortcut,
+                shortcut_error,
+                on_update_shortcut,
+                move || open.set(false),
+            )
         })
 }
 
 /// 设置面板主布局：左侧导航栏 + 右侧内容区。
-pub fn settings_panel<F>(on_close: F) -> impl IntoElement
+pub fn settings_panel<F1, F2>(
+    launcher_shortcut: Signal<String>,
+    shortcut_error: Signal<Option<String>>,
+    on_update_shortcut: F1,
+    on_close: F2,
+) -> impl IntoElement
 where
-    F: Fn() + Copy + 'static,
+    F1: Fn(String) + Copy + 'static,
+    F2: Fn() + Copy + 'static,
 {
-    let active_tab = signal(SettingsTab::About);
+    let active_tab = signal(SettingsTab::General);
+    let recording_shortcut = signal(false);
 
     // 左侧导航栏
     let sidebar = view()
@@ -97,7 +124,10 @@ where
                         tab.label(),
                         tab.icon(),
                         move || active_tab.get() == tab,
-                        move || active_tab.set(tab),
+                        move || {
+                            recording_shortcut.set(false);
+                            active_tab.set(tab);
+                        },
                     )
                 })),
         );
@@ -135,6 +165,17 @@ where
                         .p_6()
                         .items_center()
                         .child(when(
+                            move || active_tab.get() == SettingsTab::General,
+                            move || {
+                                general_page(
+                                    launcher_shortcut,
+                                    recording_shortcut,
+                                    shortcut_error,
+                                    on_update_shortcut,
+                                )
+                            },
+                        ))
+                        .child(when(
                             move || active_tab.get() == SettingsTab::About,
                             about_page,
                         )),
@@ -147,13 +188,75 @@ where
         .bg(move || theme().background)
         .flex_row()
         .on_key_down(move |event: &nsh_core::KeyEvent| {
-            if event.key == "Escape" {
+            // 正在录制快捷键时，Escape 仅用于取消录制，不关闭设置窗口。
+            if event.key == "Escape" && !recording_shortcut.get() {
                 on_close();
             }
         })
         .child(sidebar)
         .child(view().w(px(1.0)).h_full().bg(move || theme().border))
         .child(detail_pane)
+}
+
+/// 「通用」设置页面内容。
+fn general_page<F>(
+    launcher_shortcut: Signal<String>,
+    recording_shortcut: Signal<bool>,
+    shortcut_error: Signal<Option<String>>,
+    on_update_shortcut: F,
+) -> impl IntoElement
+where
+    F: Fn(String) + Copy + 'static,
+{
+    let controls = view()
+        .flex_row()
+        .items_center()
+        .gap_1p5()
+        .child(reset_shortcut_button(
+            move || launcher_shortcut.get() != DEFAULT_LAUNCHER_SHORTCUT,
+            move || {
+                recording_shortcut.set(false);
+                shortcut_error.set(None);
+                on_update_shortcut(DEFAULT_LAUNCHER_SHORTCUT.to_owned());
+            },
+        ))
+        .child(shortcut_recorder(
+            launcher_shortcut,
+            recording_shortcut,
+            shortcut_error,
+            on_update_shortcut,
+        ));
+
+    view()
+        .w_full()
+        .max_w(px(460.0))
+        .flex_col()
+        .gap_5()
+        .child(
+            view()
+                .w_full()
+                .flex_col()
+                .gap_2()
+                .child(section_title("窗口与快捷键"))
+                .child(settings_card([setting_row(
+                    "显示主窗口",
+                    Some("全局快捷键，在任意应用中呼出或隐藏 Yuan"),
+                    controls,
+                    false,
+                )
+                .into_element()]))
+                .child(when(
+                    move || shortcut_error.get().is_some(),
+                    move || {
+                        text(move || {
+                            SharedString::from(shortcut_error.get().unwrap_or_default())
+                        })
+                        .px_1()
+                        .text_xs()
+                        .text_color(move || theme().destructive)
+                    },
+                )),
+        )
 }
 
 /// 「关于」页面内容。

@@ -3,6 +3,7 @@
 pub mod apps;
 pub mod launcher;
 pub mod settings;
+pub mod shortcut;
 pub mod translate;
 pub mod tray;
 pub mod ui;
@@ -30,9 +31,13 @@ pub fn App() -> impl IntoElement {
     set_quit_mode(QuitMode::Explicit);
     main_window().hide();
 
+    let app_owner = Owner::current();
+
     let open = signal(true);
     let translate_open = signal(false);
     let settings_open = signal(false);
+    let launcher_shortcut = signal(shortcut::load_launcher_shortcut());
+    let shortcut_error = signal(None::<String>);
     let translate_url = signal("https://fanyi.sogou.com/".to_owned());
     let query = signal(String::new());
     let all_apps = signal(Vec::<AppEntry>::new());
@@ -71,7 +76,8 @@ pub fn App() -> impl IntoElement {
         settings_open.set(true);
     };
 
-    drop(register_global_shortcut("alt+space", toggle_launcher));
+    let initial_shortcut = launcher_shortcut.get_untracked();
+    drop(register_global_shortcut(&initial_shortcut, toggle_launcher));
     drop(register_global_shortcut("ctrl+shift+t", move || {
         open.set(false);
         if translate_open.get() {
@@ -81,7 +87,18 @@ pub fn App() -> impl IntoElement {
         }
     }));
 
-    tray::setup_tray(toggle_launcher, run_translate);
+    let on_update_shortcut = move |new_shortcut: String| {
+        shortcut::update_launcher_shortcut(
+            app_owner,
+            launcher_shortcut,
+            shortcut_error,
+            new_shortcut,
+            toggle_launcher,
+            move |active| tray::setup_tray(toggle_launcher, run_translate, active),
+        );
+    };
+
+    tray::setup_tray(toggle_launcher, run_translate, &initial_shortcut);
 
     view().children([
         launcher::launcher_window(
@@ -96,6 +113,12 @@ pub fn App() -> impl IntoElement {
         )
         .into_element(),
         translate::translate_window(translate_open, translate_url).into_element(),
-        settings::settings_window(settings_open).into_element(),
+        settings::settings_window(
+            settings_open,
+            launcher_shortcut,
+            shortcut_error,
+            on_update_shortcut,
+        )
+        .into_element(),
     ])
 }

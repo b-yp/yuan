@@ -21,6 +21,15 @@ where
         .children(children)
 }
 
+/// 设置分组小标题，置于卡片上方。
+pub fn section_title(title: &'static str) -> impl IntoElement {
+    text(title)
+        .px_1()
+        .text_xs()
+        .font_weight(FontWeight::MEDIUM)
+        .text_color(move || theme().muted_foreground)
+}
+
 /// 卡片内通用双栏行容器，可选底部分隔线。
 fn card_row(
     label: &'static str,
@@ -65,6 +74,60 @@ pub fn info_row(
             .text_color(move || theme().muted_foreground),
         divider,
     )
+}
+
+/// 卡片内带标题与可选说明文字的设置项行，右侧放置交互控件。
+pub fn setting_row(
+    label: &'static str,
+    description: Option<&'static str>,
+    right: impl IntoElement,
+    divider: bool,
+) -> impl IntoElement {
+    let left = match description {
+        Some(desc) => view()
+            .flex_1()
+            .min_w(px(0.0))
+            .flex_col()
+            .gap_0p5()
+            .child(
+                text(label)
+                    .text_sm()
+                    .font_weight(FontWeight::MEDIUM)
+                    .text_color(move || theme().foreground),
+            )
+            .child(
+                text(desc)
+                    .text_xs()
+                    .text_color(move || theme().muted_foreground),
+            )
+            .into_element(),
+        None => text(label)
+            .text_sm()
+            .text_color(move || theme().foreground)
+            .into_element(),
+    };
+
+    let row = view()
+        .min_h(px(56.0))
+        .px_4()
+        .py_2p5()
+        .w_full()
+        .flex_row()
+        .items_center()
+        .justify_between()
+        .gap_4()
+        .child(left)
+        .child(right);
+
+    if divider {
+        view()
+            .w_full()
+            .flex_col()
+            .child(row)
+            .child(view().h(px(1.0)).w_full().bg(move || theme().border))
+    } else {
+        row
+    }
 }
 
 /// 卡片内的外部链接行，点击后通过系统默认浏览器打开 `href`。

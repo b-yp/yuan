@@ -18,12 +18,18 @@
 
 ## Design Standards (Settings Window)
 - **Shell**: Sidebar workspace (`200px` persistent navigation sidebar + `flex-1` detail pane) in a `720×500` normal window, centered on open, using `TitleBarStyle::Hidden` (`40px` height) with `title_bar()` insets and `.window_drag(true)` header regions.
-- **Surface**: `theme().background` for detail pane, `theme().muted.opacity(0.35)` for sidebar, `theme().card` with `1px` `theme().border` and `10px` radius for grouped info cards.
-- **Navigation**: `SettingsTab` enum drives sidebar items (`36px` height, `8px` radius, `16px` icon + `14px` label) so future categories (General, Shortcuts, Quick Access) plug in directly.
+- **Surface**: `theme().background` for detail pane, `theme().muted.opacity(0.35)` for sidebar, `theme().card` with `1px` `theme().border` and `10px` radius for grouped info/setting cards.
+- **Navigation**: `SettingsTab` enum (`General`, `About`) drives sidebar items (`36px` height, `8px` radius, `16px` icon + `14px` label), defaulting to `General`.
+- **General Settings (`SettingsTab::General`)**:
+  - Grouped sections (`max_w(460px)`) with `12px` `theme().muted_foreground` section header above `settings_card`.
+  - Setting rows (`min_h(56px)`) with `14px` primary label, `12px` `theme().muted_foreground` description, and right-aligned control.
+  - **Shortcut Recorder (`src/ui/shortcut.rs`)**: `nsh_base::button()` (`h(28px)`, `px(10px)`, `6px` radius) displaying OS-formatted shortcut (`Alt+Space` / `⌥Space`), entering live capture mode on press (`theme().primary` border + `theme().primary.opacity(0.1)` fill, `"按下快捷键..."`), supporting `Escape` to cancel without closing settings, blur to cancel, modifier validation, and inline `theme().destructive` error feedback. Shows a `reset_shortcut_button` when customized.
 - **Entry**: Search bar brand logo wrapped in `logo_button` (`ui` layer) with hover wash, press scale, and `accessibility_label("打开设置")`.
 
 ## Motion Inventory (Settings Window)
 - **Logo button hover & press**: `transition_colors` + `transition_transform` — hover wash `theme().accent.opacity(0.6)`, press `scale(0.95)` + `opacity(0.85)` (`fast`).
 - **Sidebar nav item hover & press**: `transition_colors` — hover wash `theme().accent.opacity(0.6)`, active `opacity(0.8)`, selected `theme().accent` (`instant`).
+- **Shortcut recorder hover, press & recording**: `transition_colors` + `transition_transform` — hover wash `theme().accent.opacity(0.6)`, press `scale(0.97)` + `opacity(0.85)`, recording state highlights border `theme().primary` and tint `theme().primary.opacity(0.1)`.
+- **Reset shortcut button hover & press**: `transition_colors` + `transition_transform` — hover wash `theme().accent.opacity(0.6)`, press `scale(0.95)` + `opacity(0.85)`.
 - **Tab content switch**: Conditional render via `when` on `active_tab` — instant swap for crisp desktop preference switching.
 - **Reduced motion**: Native transitions respect system reduced-motion preferences automatically.
