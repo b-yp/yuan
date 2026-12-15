@@ -1,4 +1,5 @@
 use nsh_app_yuan::apps::AppEntry;
+use nsh_app_yuan::settings::GeneralSettingsState;
 use nsh_app_yuan::{launcher_panel, settings_panel};
 use nsh_core::prelude::*;
 use nsh_engine::{EngineConfig, Points, Root, Size};
@@ -112,14 +113,25 @@ fn TestSettings() -> impl IntoElement {
     let closed = signal(false);
     let launcher_shortcut = signal("alt+space".to_owned());
     let shortcut_error = signal(None::<String>);
+    let autostart_enabled = signal(false);
+    let autostart_busy = signal(false);
+    let autostart_error = signal(None::<String>);
+    let state = GeneralSettingsState {
+        launcher_shortcut,
+        shortcut_error,
+        autostart_enabled,
+        autostart_busy,
+        autostart_error,
+    };
     view()
         .flex_1()
         .child(settings_panel(
-            launcher_shortcut,
-            shortcut_error,
+            state,
             move |next| launcher_shortcut.set(next),
+            move |next| autostart_enabled.set(next),
             move || closed.set(true),
         ))
+        .child(text(move || format!("autostart:{}", autostart_enabled.get())))
         .child(text(move || format!("shortcut:{}", launcher_shortcut.get())))
         .child(text(move || format!("closed:{}", closed.get())))
 }
@@ -132,12 +144,19 @@ fn renders_settings_panel_general_and_about_pages() -> Result<(), String> {
     })
     .unwrap();
 
-    // 默认进入「通用」页面，展示窗口快捷键设置
+    // 默认进入「通用」页面，展示开机自启与窗口快捷键设置
     app.wait_for("设置")?;
     app.wait_for("通用")?;
+    app.wait_for("常规")?;
+    app.wait_for("开机自启")?;
+    app.wait_for("text:autostart:false")?;
     app.wait_for("窗口与快捷键")?;
     app.wait_for("显示主窗口")?;
     app.wait_for("text:shortcut:alt+space")?;
+
+    // 切换开机自启开关
+    app.press("label:开机自启")?;
+    app.wait_for("text:autostart:true")?;
 
     // 点击快捷键按钮进入录制态
     app.press("Alt+Space")?;
@@ -159,12 +178,19 @@ fn renders_settings_panel_general_and_about_pages() -> Result<(), String> {
 fn TestCustomShortcutSettings() -> impl IntoElement {
     let launcher_shortcut = signal("ctrl+shift+k".to_owned());
     let shortcut_error = signal(None::<String>);
+    let state = GeneralSettingsState {
+        launcher_shortcut,
+        shortcut_error,
+        autostart_enabled: signal(false),
+        autostart_busy: signal(false),
+        autostart_error: signal(None::<String>),
+    };
     view()
         .flex_1()
         .child(settings_panel(
-            launcher_shortcut,
-            shortcut_error,
+            state,
             move |next| launcher_shortcut.set(next),
+            |_| {},
             || {},
         ))
         .child(text(move || format!("shortcut:{}", launcher_shortcut.get())))

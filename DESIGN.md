@@ -23,6 +23,7 @@
 - **General Settings (`SettingsTab::General`)**:
   - Grouped sections (`max_w(460px)`) with `12px` `theme().muted_foreground` section header above `settings_card`.
   - Setting rows (`min_h(56px)`) with `14px` primary label, `12px` `theme().muted_foreground` description, and right-aligned control.
+  - **Setting Switch (`src/ui/switch.rs`)**: `nsh_base::switch()` (`38×22px` pill track, `2px` inset, `18×18px` thumb) using `theme().muted` + `theme().border` when off and `theme().primary` when on, thumb `theme().background` translating `16px` on check.
   - **Shortcut Recorder (`src/ui/shortcut.rs`)**: `nsh_base::button()` (`h(28px)`, `px(10px)`, `6px` radius) displaying OS-formatted shortcut (`Alt+Space` / `⌥Space`), entering live capture mode on press (`theme().primary` border + `theme().primary.opacity(0.1)` fill, `"按下快捷键..."`), supporting `Escape` to cancel without closing settings, blur to cancel, modifier validation, and inline `theme().destructive` error feedback. Shows a `reset_shortcut_button` when customized.
 - **Entry**: Search bar brand logo wrapped in `logo_button` (`ui` layer) with hover wash, press scale, and `accessibility_label("打开设置")`.
 
@@ -30,6 +31,7 @@
 - **Logo button hover & press**: `transition_colors` + `transition_transform` — hover wash `theme().accent.opacity(0.6)`, press `scale(0.95)` + `opacity(0.85)` (`fast`).
 - **Sidebar nav item hover & press**: `transition_colors` — hover wash `theme().accent.opacity(0.6)`, active `opacity(0.8)`, selected `theme().accent` (`instant`).
 - **Shortcut recorder hover, press & recording**: `transition_colors` + `transition_transform` — hover wash `theme().accent.opacity(0.6)`, press `scale(0.97)` + `opacity(0.85)`, recording state highlights border `theme().primary` and tint `theme().primary.opacity(0.1)`.
+- **Setting switch toggle**: `transition_colors` on track (`theme().muted` ↔ `theme().primary`) + `transition_transform` on thumb (`translate_x(0)` ↔ `translate_x(16px)`).
 - **Reset shortcut button hover & press**: `transition_colors` + `transition_transform` — hover wash `theme().accent.opacity(0.6)`, press `scale(0.95)` + `opacity(0.85)`.
 - **Tab content switch**: Conditional render via `when` on `active_tab` — instant swap for crisp desktop preference switching.
 - **Reduced motion**: Native transitions respect system reduced-motion preferences automatically.

@@ -1,6 +1,7 @@
 //! The app's Rust UI: module declarations, `#[native_module]`, and root component.
 
 pub mod apps;
+pub mod autostart;
 pub mod launcher;
 pub mod settings;
 pub mod shortcut;
@@ -38,12 +39,23 @@ pub fn App() -> impl IntoElement {
     let settings_open = signal(false);
     let launcher_shortcut = signal(shortcut::load_launcher_shortcut());
     let shortcut_error = signal(None::<String>);
+    let autostart_enabled = signal(false);
+    let autostart_busy = signal(false);
+    let autostart_error = signal(None::<String>);
+    let settings_state = settings::GeneralSettingsState {
+        launcher_shortcut,
+        shortcut_error,
+        autostart_enabled,
+        autostart_busy,
+        autostart_error,
+    };
     let translate_url = signal("https://fanyi.sogou.com/".to_owned());
     let query = signal(String::new());
     let all_apps = signal(Vec::<AppEntry>::new());
     let loading = signal(true);
 
     launcher::load_apps_async(all_apps, loading);
+    autostart::refresh_launch_at_login(app_owner, autostart_enabled);
 
     let open_translate_with = move |keyword: Option<String>| {
         open.set(false);
@@ -73,6 +85,7 @@ pub fn App() -> impl IntoElement {
     let open_settings = move || {
         open.set(false);
         query.set(String::new());
+        autostart::refresh_launch_at_login(app_owner, autostart_enabled);
         settings_open.set(true);
     };
 
@@ -97,6 +110,15 @@ pub fn App() -> impl IntoElement {
             move |active| tray::setup_tray(toggle_launcher, run_translate, active),
         );
     };
+    let on_toggle_autostart = move |next: bool| {
+        autostart::update_launch_at_login(
+            app_owner,
+            autostart_enabled,
+            autostart_busy,
+            autostart_error,
+            next,
+        );
+    };
 
     tray::setup_tray(toggle_launcher, run_translate, &initial_shortcut);
 
@@ -115,9 +137,9 @@ pub fn App() -> impl IntoElement {
         translate::translate_window(translate_open, translate_url).into_element(),
         settings::settings_window(
             settings_open,
-            launcher_shortcut,
-            shortcut_error,
+            settings_state,
             on_update_shortcut,
+            on_toggle_autostart,
         )
         .into_element(),
     ])

@@ -23,6 +23,7 @@ fn main() -> impl std::process::Termination {
                 env!("CARGO_MANIFEST_DIR"),
                 "/assets/icon.ico"
             ))),
+            login_item: true,
             size: (480, 640),
             ..Default::default()
         },

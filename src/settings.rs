@@ -8,8 +8,18 @@ use nsh_core::prelude::*;
 use crate::shortcut::DEFAULT_LAUNCHER_SHORTCUT;
 use crate::ui::{
     about_icon, brand_logo, general_icon, info_row, link_row, reset_shortcut_button, section_title,
-    setting_row, settings_card, shortcut_recorder, sidebar_nav_item,
+    setting_row, setting_switch, settings_card, shortcut_recorder, sidebar_nav_item,
 };
+
+/// 通用设置页所需的响应式状态集合。
+#[derive(Clone, Copy)]
+pub struct GeneralSettingsState {
+    pub launcher_shortcut: Signal<String>,
+    pub shortcut_error: Signal<Option<String>>,
+    pub autostart_enabled: Signal<bool>,
+    pub autostart_busy: Signal<bool>,
+    pub autostart_error: Signal<Option<String>>,
+}
 
 /// 设置页面导航分类。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -40,14 +50,15 @@ impl SettingsTab {
 }
 
 /// 构建独立设置窗口。
-pub fn settings_window<F>(
+pub fn settings_window<F1, F2>(
     open: Signal<bool>,
-    launcher_shortcut: Signal<String>,
-    shortcut_error: Signal<Option<String>>,
-    on_update_shortcut: F,
+    state: GeneralSettingsState,
+    on_update_shortcut: F1,
+    on_toggle_autostart: F2,
 ) -> impl IntoElement
 where
-    F: Fn(String) + Copy + 'static,
+    F1: Fn(String) + Copy + 'static,
+    F2: Fn(bool) + Copy + 'static,
 {
     let mut title_bar_opts = TitleBarOptions::default();
     title_bar_opts.style = TitleBarStyle::Hidden;
@@ -68,24 +79,25 @@ where
         .content(move || {
             current_window().focus();
             settings_panel(
-                launcher_shortcut,
-                shortcut_error,
+                state,
                 on_update_shortcut,
+                on_toggle_autostart,
                 move || open.set(false),
             )
         })
 }
 
 /// 设置面板主布局：左侧导航栏 + 右侧内容区。
-pub fn settings_panel<F1, F2>(
-    launcher_shortcut: Signal<String>,
-    shortcut_error: Signal<Option<String>>,
+pub fn settings_panel<F1, F2, F3>(
+    state: GeneralSettingsState,
     on_update_shortcut: F1,
-    on_close: F2,
+    on_toggle_autostart: F2,
+    on_close: F3,
 ) -> impl IntoElement
 where
     F1: Fn(String) + Copy + 'static,
-    F2: Fn() + Copy + 'static,
+    F2: Fn(bool) + Copy + 'static,
+    F3: Fn() + Copy + 'static,
 {
     let active_tab = signal(SettingsTab::General);
     let recording_shortcut = signal(false);
@@ -168,10 +180,10 @@ where
                             move || active_tab.get() == SettingsTab::General,
                             move || {
                                 general_page(
-                                    launcher_shortcut,
+                                    state,
                                     recording_shortcut,
-                                    shortcut_error,
                                     on_update_shortcut,
+                                    on_toggle_autostart,
                                 )
                             },
                         ))
@@ -199,31 +211,32 @@ where
 }
 
 /// 「通用」设置页面内容。
-fn general_page<F>(
-    launcher_shortcut: Signal<String>,
+fn general_page<F1, F2>(
+    state: GeneralSettingsState,
     recording_shortcut: Signal<bool>,
-    shortcut_error: Signal<Option<String>>,
-    on_update_shortcut: F,
+    on_update_shortcut: F1,
+    on_toggle_autostart: F2,
 ) -> impl IntoElement
 where
-    F: Fn(String) + Copy + 'static,
+    F1: Fn(String) + Copy + 'static,
+    F2: Fn(bool) + Copy + 'static,
 {
     let controls = view()
         .flex_row()
         .items_center()
         .gap_1p5()
         .child(reset_shortcut_button(
-            move || launcher_shortcut.get() != DEFAULT_LAUNCHER_SHORTCUT,
+            move || state.launcher_shortcut.get() != DEFAULT_LAUNCHER_SHORTCUT,
             move || {
                 recording_shortcut.set(false);
-                shortcut_error.set(None);
+                state.shortcut_error.set(None);
                 on_update_shortcut(DEFAULT_LAUNCHER_SHORTCUT.to_owned());
             },
         ))
         .child(shortcut_recorder(
-            launcher_shortcut,
+            state.launcher_shortcut,
             recording_shortcut,
-            shortcut_error,
+            state.shortcut_error,
             on_update_shortcut,
         ));
 
@@ -232,6 +245,36 @@ where
         .max_w(px(460.0))
         .flex_col()
         .gap_5()
+        .child(
+            view()
+                .w_full()
+                .flex_col()
+                .gap_2()
+                .child(section_title("常规"))
+                .child(settings_card([setting_row(
+                    "开机自启",
+                    Some("登录系统时自动在后台启动 Yuan"),
+                    setting_switch(
+                        move || state.autostart_enabled.get(),
+                        move || state.autostart_busy.get(),
+                        "开机自启",
+                        on_toggle_autostart,
+                    ),
+                    false,
+                )
+                .into_element()]))
+                .child(when(
+                    move || state.autostart_error.get().is_some(),
+                    move || {
+                        text(move || {
+                            SharedString::from(state.autostart_error.get().unwrap_or_default())
+                        })
+                        .px_1()
+                        .text_xs()
+                        .text_color(move || theme().destructive)
+                    },
+                )),
+        )
         .child(
             view()
                 .w_full()
@@ -246,10 +289,10 @@ where
                 )
                 .into_element()]))
                 .child(when(
-                    move || shortcut_error.get().is_some(),
+                    move || state.shortcut_error.get().is_some(),
                     move || {
                         text(move || {
-                            SharedString::from(shortcut_error.get().unwrap_or_default())
+                            SharedString::from(state.shortcut_error.get().unwrap_or_default())
                         })
                         .px_1()
                         .text_xs()
