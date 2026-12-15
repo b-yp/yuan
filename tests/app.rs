@@ -1,6 +1,7 @@
 use nsh_app_yuan::apps::AppEntry;
 use nsh_app_yuan::settings::GeneralSettingsState;
 use nsh_app_yuan::{launcher_panel, settings_panel};
+use nsh_core::platform::Appearance;
 use nsh_core::prelude::*;
 use nsh_engine::{EngineConfig, Points, Root, Size};
 use nsh_testing::Headless;
@@ -111,12 +112,14 @@ fn filters_and_launches_apps_with_keyboard_and_press() -> Result<(), String> {
 #[component]
 fn TestSettings() -> impl IntoElement {
     let closed = signal(false);
+    let appearance = signal(Appearance::System);
     let launcher_shortcut = signal("alt+space".to_owned());
     let shortcut_error = signal(None::<String>);
     let autostart_enabled = signal(false);
     let autostart_busy = signal(false);
     let autostart_error = signal(None::<String>);
     let state = GeneralSettingsState {
+        appearance,
         launcher_shortcut,
         shortcut_error,
         autostart_enabled,
@@ -127,10 +130,12 @@ fn TestSettings() -> impl IntoElement {
         .flex_1()
         .child(settings_panel(
             state,
+            move |next| appearance.set(next),
             move |next| launcher_shortcut.set(next),
             move |next| autostart_enabled.set(next),
             move || closed.set(true),
         ))
+        .child(text(move || format!("appearance:{:?}", appearance.get())))
         .child(text(move || format!("autostart:{}", autostart_enabled.get())))
         .child(text(move || format!("shortcut:{}", launcher_shortcut.get())))
         .child(text(move || format!("closed:{}", closed.get())))
@@ -144,15 +149,26 @@ fn renders_settings_panel_general_and_about_pages() -> Result<(), String> {
     })
     .unwrap();
 
-    // 默认进入「通用」页面，展示开机自启与窗口快捷键设置
+    // 默认进入「通用」页面，展示外观主题、开机自启与窗口快捷键设置
     app.wait_for("设置")?;
     app.wait_for("通用")?;
     app.wait_for("常规")?;
+    app.wait_for("外观主题")?;
+    app.wait_for("跟随系统")?;
+    app.wait_for("浅色")?;
+    app.wait_for("深色")?;
+    app.wait_for("text:appearance:System")?;
     app.wait_for("开机自启")?;
     app.wait_for("text:autostart:false")?;
     app.wait_for("窗口与快捷键")?;
     app.wait_for("显示主窗口")?;
     app.wait_for("text:shortcut:alt+space")?;
+
+    // 切换外观主题
+    app.press("深色")?;
+    app.wait_for("text:appearance:Dark")?;
+    app.press("浅色")?;
+    app.wait_for("text:appearance:Light")?;
 
     // 切换开机自启开关
     app.press("label:开机自启")?;
@@ -179,6 +195,7 @@ fn TestCustomShortcutSettings() -> impl IntoElement {
     let launcher_shortcut = signal("ctrl+shift+k".to_owned());
     let shortcut_error = signal(None::<String>);
     let state = GeneralSettingsState {
+        appearance: signal(Appearance::System),
         launcher_shortcut,
         shortcut_error,
         autostart_enabled: signal(false),
@@ -189,6 +206,7 @@ fn TestCustomShortcutSettings() -> impl IntoElement {
         .flex_1()
         .child(settings_panel(
             state,
+            |_| {},
             move |next| launcher_shortcut.set(next),
             |_| {},
             || {},

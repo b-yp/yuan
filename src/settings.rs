@@ -3,17 +3,20 @@
 use nsh_base::theme;
 use nsh_core::desktop::{TitleBarOptions, TitleBarStyle, WindowAttributes, WindowKind, WindowPosition};
 use nsh_core::element::desktop::{current_window, title_bar, window as app_window};
+use nsh_core::platform::Appearance;
 use nsh_core::prelude::*;
 
 use crate::shortcut::DEFAULT_LAUNCHER_SHORTCUT;
 use crate::ui::{
     about_icon, brand_logo, general_icon, info_row, link_row, reset_shortcut_button, section_title,
-    setting_row, setting_switch, settings_card, shortcut_recorder, sidebar_nav_item,
+    segmented_control, setting_row, setting_switch, settings_card, shortcut_recorder,
+    sidebar_nav_item,
 };
 
 /// 通用设置页所需的响应式状态集合。
 #[derive(Clone, Copy)]
 pub struct GeneralSettingsState {
+    pub appearance: Signal<Appearance>,
     pub launcher_shortcut: Signal<String>,
     pub shortcut_error: Signal<Option<String>>,
     pub autostart_enabled: Signal<bool>,
@@ -50,15 +53,17 @@ impl SettingsTab {
 }
 
 /// 构建独立设置窗口。
-pub fn settings_window<F1, F2>(
+pub fn settings_window<F1, F2, F3>(
     open: Signal<bool>,
     state: GeneralSettingsState,
-    on_update_shortcut: F1,
-    on_toggle_autostart: F2,
+    on_change_appearance: F1,
+    on_update_shortcut: F2,
+    on_toggle_autostart: F3,
 ) -> impl IntoElement
 where
-    F1: Fn(String) + Copy + 'static,
-    F2: Fn(bool) + Copy + 'static,
+    F1: Fn(Appearance) + Copy + 'static,
+    F2: Fn(String) + Copy + 'static,
+    F3: Fn(bool) + Copy + 'static,
 {
     let mut title_bar_opts = TitleBarOptions::default();
     title_bar_opts.style = TitleBarStyle::Hidden;
@@ -80,6 +85,7 @@ where
             current_window().focus();
             settings_panel(
                 state,
+                on_change_appearance,
                 on_update_shortcut,
                 on_toggle_autostart,
                 move || open.set(false),
@@ -88,16 +94,18 @@ where
 }
 
 /// 设置面板主布局：左侧导航栏 + 右侧内容区。
-pub fn settings_panel<F1, F2, F3>(
+pub fn settings_panel<F1, F2, F3, F4>(
     state: GeneralSettingsState,
-    on_update_shortcut: F1,
-    on_toggle_autostart: F2,
-    on_close: F3,
+    on_change_appearance: F1,
+    on_update_shortcut: F2,
+    on_toggle_autostart: F3,
+    on_close: F4,
 ) -> impl IntoElement
 where
-    F1: Fn(String) + Copy + 'static,
-    F2: Fn(bool) + Copy + 'static,
-    F3: Fn() + Copy + 'static,
+    F1: Fn(Appearance) + Copy + 'static,
+    F2: Fn(String) + Copy + 'static,
+    F3: Fn(bool) + Copy + 'static,
+    F4: Fn() + Copy + 'static,
 {
     let active_tab = signal(SettingsTab::General);
     let recording_shortcut = signal(false);
@@ -182,6 +190,7 @@ where
                                 general_page(
                                     state,
                                     recording_shortcut,
+                                    on_change_appearance,
                                     on_update_shortcut,
                                     on_toggle_autostart,
                                 )
@@ -211,15 +220,17 @@ where
 }
 
 /// 「通用」设置页面内容。
-fn general_page<F1, F2>(
+fn general_page<F1, F2, F3>(
     state: GeneralSettingsState,
     recording_shortcut: Signal<bool>,
-    on_update_shortcut: F1,
-    on_toggle_autostart: F2,
+    on_change_appearance: F1,
+    on_update_shortcut: F2,
+    on_toggle_autostart: F3,
 ) -> impl IntoElement
 where
-    F1: Fn(String) + Copy + 'static,
-    F2: Fn(bool) + Copy + 'static,
+    F1: Fn(Appearance) + Copy + 'static,
+    F2: Fn(String) + Copy + 'static,
+    F3: Fn(bool) + Copy + 'static,
 {
     let controls = view()
         .flex_row()
@@ -251,18 +262,35 @@ where
                 .flex_col()
                 .gap_2()
                 .child(section_title("常规"))
-                .child(settings_card([setting_row(
-                    "开机自启",
-                    Some("登录系统时自动在后台启动 Yuan"),
-                    setting_switch(
-                        move || state.autostart_enabled.get(),
-                        move || state.autostart_busy.get(),
+                .child(settings_card([
+                    setting_row(
+                        "外观主题",
+                        Some("选择界面显示风格，或跟随系统自动切换"),
+                        segmented_control(
+                            [
+                                ("跟随系统", Appearance::System),
+                                ("浅色", Appearance::Light),
+                                ("深色", Appearance::Dark),
+                            ],
+                            move || state.appearance.get(),
+                            on_change_appearance,
+                        ),
+                        true,
+                    )
+                    .into_element(),
+                    setting_row(
                         "开机自启",
-                        on_toggle_autostart,
-                    ),
-                    false,
-                )
-                .into_element()]))
+                        Some("登录系统时自动在后台启动 Yuan"),
+                        setting_switch(
+                            move || state.autostart_enabled.get(),
+                            move || state.autostart_busy.get(),
+                            "开机自启",
+                            on_toggle_autostart,
+                        ),
+                        false,
+                    )
+                    .into_element(),
+                ]))
                 .child(when(
                     move || state.autostart_error.get().is_some(),
                     move || {

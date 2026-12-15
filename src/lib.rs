@@ -5,6 +5,7 @@ pub mod autostart;
 pub mod launcher;
 pub mod settings;
 pub mod shortcut;
+pub mod theme;
 pub mod translate;
 pub mod tray;
 pub mod ui;
@@ -37,12 +38,16 @@ pub fn App() -> impl IntoElement {
     let open = signal(true);
     let translate_open = signal(false);
     let settings_open = signal(false);
+    let initial_appearance = theme::load_appearance();
+    theme::apply_appearance(initial_appearance);
+    let appearance = signal(initial_appearance);
     let launcher_shortcut = signal(shortcut::load_launcher_shortcut());
     let shortcut_error = signal(None::<String>);
     let autostart_enabled = signal(false);
     let autostart_busy = signal(false);
     let autostart_error = signal(None::<String>);
     let settings_state = settings::GeneralSettingsState {
+        appearance,
         launcher_shortcut,
         shortcut_error,
         autostart_enabled,
@@ -100,6 +105,7 @@ pub fn App() -> impl IntoElement {
         }
     }));
 
+    let on_change_appearance = move |next| theme::update_appearance(appearance, next);
     let on_update_shortcut = move |new_shortcut: String| {
         shortcut::update_launcher_shortcut(
             app_owner,
@@ -138,6 +144,7 @@ pub fn App() -> impl IntoElement {
         settings::settings_window(
             settings_open,
             settings_state,
+            on_change_appearance,
             on_update_shortcut,
             on_toggle_autostart,
         )
