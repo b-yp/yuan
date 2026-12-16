@@ -6,6 +6,7 @@ pub mod icons;
 pub mod list_item;
 pub mod segmented;
 pub mod shortcut;
+pub mod slider;
 pub mod status_bar;
 pub mod switch;
 
@@ -15,5 +16,6 @@ pub use icons::{about_icon, app_icon, brand_logo, general_icon, rotate_ccw_icon,
 pub use list_item::app_row;
 pub use segmented::segmented_control;
 pub use shortcut::{reset_shortcut_button, shortcut_recorder};
+pub use slider::setting_slider;
 pub use status_bar::status_bar;
 pub use switch::setting_switch;

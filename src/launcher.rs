@@ -57,6 +57,7 @@ pub fn launcher_window<F1, F2, F3, F4>(
     all_apps: Signal<Vec<AppEntry>>,
     loading: Signal<bool>,
     query: Signal<String>,
+    window_opacity: Signal<f32>,
     on_close: F1,
     on_translate: F2,
     on_launch: F3,
@@ -85,6 +86,7 @@ where
                 all_apps,
                 loading,
                 query,
+                window_opacity,
                 on_close,
                 on_translate,
                 on_launch,
@@ -98,6 +100,7 @@ pub fn launcher_panel<F1, F2, F3, F4>(
     all_apps: Signal<Vec<AppEntry>>,
     loading: Signal<bool>,
     query: Signal<String>,
+    window_opacity: Signal<f32>,
     on_close: F1,
     on_translate: F2,
     on_launch: F3,
@@ -188,14 +191,23 @@ where
             )
     };
 
-    view()
-        .flex_1()
+    // 将 Windows 磨砂背景独立为底层视图，使系统模糊层的不透明度也能随 window_opacity 同步调节。
+    let backdrop_layer = view()
+        .absolute()
+        .inset_0()
+        .rounded(px(12.0))
         .windows_backdrop(nsh_core::WindowsBackdrop::default())
-        .bg(move || theme().popover.opacity(0.85))
+        .opacity(move || window_opacity.get());
+
+    view()
+        .relative()
+        .flex_1()
+        .bg(move || theme().popover.opacity(window_opacity.get()))
         .border_1()
         .border_color(move || theme().border)
         .rounded(px(12.0))
         .flex_col()
+        .child(backdrop_layer)
         .on_key_down(move |event: &nsh_core::KeyEvent| {
             if event.key == "Escape" {
                 on_close();

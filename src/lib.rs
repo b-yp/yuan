@@ -41,6 +41,7 @@ pub fn App() -> impl IntoElement {
     let initial_appearance = theme::load_appearance();
     theme::apply_appearance(initial_appearance);
     let appearance = signal(initial_appearance);
+    let window_opacity = signal(theme::load_window_opacity());
     let launcher_shortcut = signal(shortcut::load_launcher_shortcut());
     let shortcut_error = signal(None::<String>);
     let autostart_enabled = signal(false);
@@ -48,6 +49,7 @@ pub fn App() -> impl IntoElement {
     let autostart_error = signal(None::<String>);
     let settings_state = settings::GeneralSettingsState {
         appearance,
+        window_opacity,
         launcher_shortcut,
         shortcut_error,
         autostart_enabled,
@@ -106,6 +108,12 @@ pub fn App() -> impl IntoElement {
     }));
 
     let on_change_appearance = move |next| theme::update_appearance(appearance, next);
+    let on_change_opacity = move |next| window_opacity.set(theme::clamp_window_opacity(next));
+    let on_commit_opacity = move |next| {
+        let clamped = theme::clamp_window_opacity(next);
+        window_opacity.set(clamped);
+        theme::save_window_opacity(clamped);
+    };
     let on_update_shortcut = move |new_shortcut: String| {
         shortcut::update_launcher_shortcut(
             app_owner,
@@ -134,6 +142,7 @@ pub fn App() -> impl IntoElement {
             all_apps,
             loading,
             query,
+            window_opacity,
             move || open.set(false),
             open_translate_with,
             launch_selected,
@@ -145,6 +154,8 @@ pub fn App() -> impl IntoElement {
             settings_open,
             settings_state,
             on_change_appearance,
+            on_change_opacity,
+            on_commit_opacity,
             on_update_shortcut,
             on_toggle_autostart,
         )

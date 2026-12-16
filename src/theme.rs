@@ -6,6 +6,14 @@ use nsh_core::prelude::*;
 use nsh_core::storage::Storage;
 
 const STORAGE_KEY_APPEARANCE: &str = "appearance";
+const STORAGE_KEY_WINDOW_OPACITY: &str = "window_opacity";
+
+/// 主窗口默认透明度。
+pub const DEFAULT_WINDOW_OPACITY: f32 = 0.85;
+/// 主窗口允许设置的最低透明度（30%）。
+pub const MIN_WINDOW_OPACITY: f32 = 0.30;
+/// 主窗口允许设置的最高透明度（100%）。
+pub const MAX_WINDOW_OPACITY: f32 = 1.00;
 
 /// 从本地存储读取外观主题配置，默认跟随系统。
 pub fn load_appearance() -> Appearance {
@@ -33,6 +41,29 @@ pub fn update_appearance(appearance: Signal<Appearance>, next: Appearance) {
     let _ = Storage::set_item(STORAGE_KEY_APPEARANCE, raw);
 }
 
+/// 将透明度限制在 `[MIN_WINDOW_OPACITY, MAX_WINDOW_OPACITY]` 安全区间内。
+pub fn clamp_window_opacity(opacity: f32) -> f32 {
+    if opacity.is_finite() {
+        opacity.clamp(MIN_WINDOW_OPACITY, MAX_WINDOW_OPACITY)
+    } else {
+        DEFAULT_WINDOW_OPACITY
+    }
+}
+
+/// 从本地存储读取主窗口透明度，默认 `0.85`。
+pub fn load_window_opacity() -> f32 {
+    Storage::get_item(STORAGE_KEY_WINDOW_OPACITY)
+        .and_then(|raw| raw.parse::<f32>().ok())
+        .map(clamp_window_opacity)
+        .unwrap_or(DEFAULT_WINDOW_OPACITY)
+}
+
+/// 将主窗口透明度写入本地存储。
+pub fn save_window_opacity(opacity: f32) {
+    let clamped = clamp_window_opacity(opacity);
+    let _ = Storage::set_item(STORAGE_KEY_WINDOW_OPACITY, format!("{clamped:.2}"));
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -53,5 +84,23 @@ mod tests {
 
         Storage::set_item(STORAGE_KEY_APPEARANCE, "unknown").unwrap();
         assert_eq!(load_appearance(), Appearance::System);
+    }
+
+    #[test]
+    fn clamps_and_persists_window_opacity() {
+        let runtime = nsh_core::element::Runtime::default();
+        let _entered = runtime.enter();
+
+        Storage::remove_item(STORAGE_KEY_WINDOW_OPACITY);
+        assert!((load_window_opacity() - DEFAULT_WINDOW_OPACITY).abs() < f32::EPSILON);
+
+        save_window_opacity(0.10);
+        assert!((load_window_opacity() - MIN_WINDOW_OPACITY).abs() < f32::EPSILON);
+
+        save_window_opacity(1.50);
+        assert!((load_window_opacity() - MAX_WINDOW_OPACITY).abs() < f32::EPSILON);
+
+        save_window_opacity(0.72);
+        assert!((load_window_opacity() - 0.72).abs() < 0.001);
     }
 }

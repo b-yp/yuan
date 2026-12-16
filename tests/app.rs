@@ -39,11 +39,14 @@ fn TestLauncher() -> impl IntoElement {
     let launched = signal(SharedString::from("none"));
     let settings_opened = signal(false);
 
+    let launcher_panel_opacity = signal(0.85f32);
+
     view().flex_1().child(
         view().flex_1().child(launcher_panel(
             apps,
             loading,
             query,
+            launcher_panel_opacity,
             || {},
             |_| {},
             move |app| launched.set(app.name.clone()),
@@ -113,6 +116,7 @@ fn filters_and_launches_apps_with_keyboard_and_press() -> Result<(), String> {
 fn TestSettings() -> impl IntoElement {
     let closed = signal(false);
     let appearance = signal(Appearance::System);
+    let window_opacity = signal(0.85f32);
     let launcher_shortcut = signal("alt+space".to_owned());
     let shortcut_error = signal(None::<String>);
     let autostart_enabled = signal(false);
@@ -120,6 +124,7 @@ fn TestSettings() -> impl IntoElement {
     let autostart_error = signal(None::<String>);
     let state = GeneralSettingsState {
         appearance,
+        window_opacity,
         launcher_shortcut,
         shortcut_error,
         autostart_enabled,
@@ -131,6 +136,8 @@ fn TestSettings() -> impl IntoElement {
         .child(settings_panel(
             state,
             move |next| appearance.set(next),
+            move |next| window_opacity.set(next),
+            move |next| window_opacity.set(next),
             move |next| launcher_shortcut.set(next),
             move |next| autostart_enabled.set(next),
             move || closed.set(true),
@@ -149,7 +156,7 @@ fn renders_settings_panel_general_and_about_pages() -> Result<(), String> {
     })
     .unwrap();
 
-    // 默认进入「通用」页面，展示外观主题、开机自启与窗口快捷键设置
+    // 默认进入「通用」页面，展示外观主题、窗口透明度、开机自启与窗口快捷键设置
     app.wait_for("设置")?;
     app.wait_for("通用")?;
     app.wait_for("常规")?;
@@ -158,6 +165,8 @@ fn renders_settings_panel_general_and_about_pages() -> Result<(), String> {
     app.wait_for("浅色")?;
     app.wait_for("深色")?;
     app.wait_for("text:appearance:System")?;
+    app.wait_for("窗口透明度")?;
+    app.wait_for("85%")?;
     app.wait_for("开机自启")?;
     app.wait_for("text:autostart:false")?;
     app.wait_for("窗口与快捷键")?;
@@ -196,6 +205,7 @@ fn TestCustomShortcutSettings() -> impl IntoElement {
     let shortcut_error = signal(None::<String>);
     let state = GeneralSettingsState {
         appearance: signal(Appearance::System),
+        window_opacity: signal(0.85f32),
         launcher_shortcut,
         shortcut_error,
         autostart_enabled: signal(false),
@@ -206,6 +216,8 @@ fn TestCustomShortcutSettings() -> impl IntoElement {
         .flex_1()
         .child(settings_panel(
             state,
+            |_| {},
+            |_| {},
             |_| {},
             move |next| launcher_shortcut.set(next),
             |_| {},
