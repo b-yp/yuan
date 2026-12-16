@@ -1,0 +1,269 @@
+//! 通用指令注册表（CommandRegistry）与内置扩展入口定义。
+//!
+//! - `Extension` 作为独立启动项（`EntryKind::Extension`），执行即启动该扩展主能力；
+//! - `Command` 作为通用可注册动作（`EntryKind::Command`），核心、扩展或未来插件都可以通过
+//!   `CommandRegistry::register` 注册可执行指令，并统一参与搜索、别名和快捷键绑定。
+
+use std::collections::HashMap;
+use std::rc::Rc;
+
+use nsh_core::prelude::*;
+
+use crate::apps::{self, AppEntry, EntryKind};
+use crate::bindings::{command_entry_id, extension_entry_id, quick_entry_id};
+use crate::quick_entries::{self, QuickEntry};
+
+/// 通用指令或扩展入口的描述符。
+#[derive(Clone)]
+pub struct CommandDescriptor {
+    pub id: String,
+    pub name: String,
+    pub subtitle: String,
+    pub keywords: Vec<String>,
+    pub kind: EntryKind,
+    handler: Rc<dyn Fn(Option<String>)>,
+}
+
+/// 统一管理所有扩展与可注册指令的注册表。
+#[derive(Clone, Default)]
+pub struct CommandRegistry {
+    order: Vec<String>,
+    items: HashMap<String, CommandDescriptor>,
+}
+
+impl PartialEq for CommandRegistry {
+    fn eq(&self, other: &Self) -> bool {
+        self.order == other.order
+    }
+}
+
+impl CommandRegistry {
+    /// 创建一个空的指令注册表。
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// 注册一个独立扩展启动项（`EntryKind::Extension`）。
+    pub fn register_extension<F>(
+        &mut self,
+        raw_id: &str,
+        name: impl Into<String>,
+        subtitle: impl Into<String>,
+        keywords: Vec<String>,
+        handler: F,
+    ) where
+        F: Fn(Option<String>) + 'static,
+    {
+        let id = extension_entry_id(raw_id);
+        self.insert(CommandDescriptor {
+            id,
+            name: name.into(),
+            subtitle: subtitle.into(),
+            keywords,
+            kind: EntryKind::Extension,
+            handler: Rc::new(handler),
+        });
+    }
+
+    /// 注册一条通用指令（`EntryKind::Command`）。核心模块、扩展或插件均可调用。
+    pub fn register_command<F>(
+        &mut self,
+        raw_id: &str,
+        name: impl Into<String>,
+        subtitle: impl Into<String>,
+        keywords: Vec<String>,
+        handler: F,
+    ) where
+        F: Fn(Option<String>) + 'static,
+    {
+        let id = command_entry_id(raw_id);
+        self.insert(CommandDescriptor {
+            id,
+            name: name.into(),
+            subtitle: subtitle.into(),
+            keywords,
+            kind: EntryKind::Command,
+            handler: Rc::new(handler),
+        });
+    }
+
+    fn insert(&mut self, descriptor: CommandDescriptor) {
+        if !self.items.contains_key(&descriptor.id) {
+            self.order.push(descriptor.id.clone());
+        }
+        self.items.insert(descriptor.id.clone(), descriptor);
+    }
+
+    /// 按注册顺序遍历所有已注册的扩展与指令。
+    pub fn iter(&self) -> impl Iterator<Item = &CommandDescriptor> {
+        self.order.iter().filter_map(|id| self.items.get(id))
+    }
+
+    /// 根据 `EntryId` 查找对应的扩展或指令。
+    pub fn get(&self, id: &str) -> Option<&CommandDescriptor> {
+        self.items.get(id)
+    }
+
+    /// 执行指定 `EntryId` 对应的扩展或指令。成功命中返回 `true`。
+    pub fn execute(&self, id: &str, arg: Option<String>) -> bool {
+        let Some(descriptor) = self.items.get(id) else {
+            return false;
+        };
+        (descriptor.handler)(arg);
+        true
+    }
+
+    /// 将所有已注册的扩展与指令投影为启动器统一条目列表。
+    pub fn to_root_entries(&self) -> Vec<AppEntry> {
+        self.iter()
+            .map(|item| AppEntry {
+                id: SharedString::from(item.id.clone()),
+                name: SharedString::from(item.name.clone()),
+                subtitle: SharedString::from(item.subtitle.clone()),
+                launch_target: item.id.clone(),
+                keywords: item.keywords.clone(),
+                icon: None,
+                kind: item.kind,
+            })
+            .collect()
+    }
+}
+
+/// 注册内置扩展与核心指令，返回构建好的 `CommandRegistry`。
+pub fn build_builtin_registry<F1, F2, F3>(
+    on_translate: F1,
+    on_open_settings: F2,
+    on_rescan_apps: F3,
+) -> CommandRegistry
+where
+    F1: Fn(Option<String>) + 'static,
+    F2: Fn() + 'static,
+    F3: Fn() + 'static,
+{
+    let mut registry = CommandRegistry::new();
+    registry.register_extension(
+        "translate",
+        "Translate",
+        "扩展 · 搜狗翻译",
+        vec![
+            "fanyi".to_owned(),
+            "翻译".to_owned(),
+            "sogou".to_owned(),
+            "translate".to_owned(),
+        ],
+        on_translate,
+    );
+    registry.register_command(
+        "open_settings",
+        "打开设置",
+        "指令 · Yuan 设置",
+        vec![
+            "settings".to_owned(),
+            "preferences".to_owned(),
+            "shezhi".to_owned(),
+        ],
+        move |_| on_open_settings(),
+    );
+    registry.register_command(
+        "rescan_apps",
+        "重新扫描应用",
+        "指令 · 刷新本地应用列表",
+        vec!["rescan".to_owned(), "refresh".to_owned(), "shuaxin".to_owned()],
+        move |_| on_rescan_apps(),
+    );
+    registry
+}
+
+/// 按启动器选中项执行对应目标（应用、快捷入口、扩展或指令）。
+pub fn launch_entry(app: &AppEntry, command_registry: Signal<CommandRegistry>) {
+    match app.kind {
+        EntryKind::App => {
+            if let Err(err) = apps::launch_app(&app.launch_target) {
+                eprintln!("Failed to launch {}: {}", app.name, err);
+            }
+        }
+        EntryKind::Folder | EntryKind::File | EntryKind::Link => {
+            quick_entries::open_quick_entry(app.kind, &app.launch_target);
+        }
+        EntryKind::Extension | EntryKind::Command => {
+            let _ = command_registry.with_untracked(|reg| reg.execute(&app.id, None));
+        }
+    }
+}
+
+/// 按 `EntryId` 路由并执行对应条目（用于全局快捷键直达）。成功命中返回 `true`。
+pub fn trigger_entry_by_id(
+    entry_id: &str,
+    command_registry: Signal<CommandRegistry>,
+    quick_entries: Signal<Vec<QuickEntry>>,
+    all_apps: Signal<Vec<AppEntry>>,
+) -> bool {
+    if command_registry.with_untracked(|reg| reg.execute(entry_id, None)) {
+        return true;
+    }
+    if let Some(entry) = quick_entries.with_untracked(|list| {
+        list.iter()
+            .find(|item| quick_entry_id(&item.id) == entry_id)
+            .cloned()
+    }) {
+        quick_entries::open_quick_entry(entry.kind.into_entry_kind(), &entry.target);
+        return true;
+    }
+    if let Some(app) = all_apps.with_untracked(|list| {
+        list.iter()
+            .find(|item| item.id.as_ref() == entry_id)
+            .cloned()
+    }) {
+        let _ = apps::launch_app(&app.launch_target);
+        return true;
+    }
+    false
+}
+
+#[cfg(test)]
+mod tests {
+    use std::cell::Cell;
+
+    use super::*;
+
+    #[test]
+    fn registry_registers_and_executes_extensions_and_commands() {
+        let mut registry = CommandRegistry::new();
+        let called = Rc::new(Cell::new(0usize));
+        let last_arg = Rc::new(std::cell::RefCell::new(None::<String>));
+
+        let called_ext = Rc::clone(&called);
+        let arg_ext = Rc::clone(&last_arg);
+        registry.register_extension(
+            "translate",
+            "Translate",
+            "扩展 · 搜狗翻译",
+            vec!["fanyi".to_owned(), "翻译".to_owned()],
+            move |arg| {
+                called_ext.set(called_ext.get() + 1);
+                *arg_ext.borrow_mut() = arg;
+            },
+        );
+
+        let called_cmd = Rc::clone(&called);
+        registry.register_command(
+            "open_settings",
+            "打开设置",
+            "指令 · Yuan 设置",
+            vec!["settings".to_owned(), "shezhi".to_owned()],
+            move |_| {
+                called_cmd.set(called_cmd.get() + 10);
+            },
+        );
+
+        assert!(registry.execute("ext:translate", Some("hello".to_owned())));
+        assert_eq!(called.get(), 1);
+        assert_eq!(last_arg.borrow().as_deref(), Some("hello"));
+
+        assert!(registry.execute("cmd:open_settings", None));
+        assert_eq!(called.get(), 11);
+
+        assert!(!registry.execute("cmd:missing", None));
+        assert_eq!(registry.to_root_entries().len(), 2);
+    }
+}

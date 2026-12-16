@@ -39,6 +39,8 @@ fn TestLauncher() -> impl IntoElement {
         },
     ]);
     let quick_entries = signal(Vec::<QuickEntry>::new());
+    let command_entries = signal(Vec::<AppEntry>::new());
+    let entry_bindings = signal(nsh_app_yuan::bindings::EntryBindings::default());
     let loading = signal(false);
     let query = signal(String::new());
     let launched = signal(SharedString::from("none"));
@@ -50,6 +52,8 @@ fn TestLauncher() -> impl IntoElement {
         view().flex_1().child(launcher_panel(
             apps,
             quick_entries,
+            command_entries,
+            entry_bindings,
             loading,
             query,
             launcher_panel_opacity,
@@ -137,6 +141,10 @@ fn TestSettings() -> impl IntoElement {
         autostart_busy,
         autostart_error,
         quick_entries: signal(Vec::new()),
+        all_apps: signal(Vec::new()),
+        command_entries: signal(Vec::new()),
+        entry_bindings: signal(nsh_app_yuan::bindings::EntryBindings::default()),
+        entry_hotkey_error: signal(None),
     };
     view()
         .flex_1()
@@ -147,6 +155,8 @@ fn TestSettings() -> impl IntoElement {
             move |next| window_opacity.set(next),
             move |next| launcher_shortcut.set(next),
             move |next| autostart_enabled.set(next),
+            |_, _| {},
+            |_| {},
             move || closed.set(true),
         ))
         .child(text(move || format!("appearance:{:?}", appearance.get())))
@@ -219,6 +229,10 @@ fn TestCustomShortcutSettings() -> impl IntoElement {
         autostart_busy: signal(false),
         autostart_error: signal(None::<String>),
         quick_entries: signal(Vec::new()),
+        all_apps: signal(Vec::new()),
+        command_entries: signal(Vec::new()),
+        entry_bindings: signal(nsh_app_yuan::bindings::EntryBindings::default()),
+        entry_hotkey_error: signal(None),
     };
     view()
         .flex_1()
@@ -228,6 +242,8 @@ fn TestCustomShortcutSettings() -> impl IntoElement {
             |_| {},
             |_| {},
             move |next| launcher_shortcut.set(next),
+            |_| {},
+            |_, _| {},
             |_| {},
             || {},
         ))

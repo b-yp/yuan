@@ -9,6 +9,7 @@ use nsh_core::element::desktop::{current_window, window as app_window};
 use nsh_core::prelude::*;
 
 use crate::apps::{self, AppEntry};
+use crate::bindings::EntryBindings;
 use crate::quick_entries::{self, QuickEntry};
 use crate::ui::{app_row, logo_button, search_icon, status_bar};
 
@@ -57,6 +58,8 @@ pub fn launcher_window<F1, F2, F3, F4>(
     open: Signal<bool>,
     all_apps: Signal<Vec<AppEntry>>,
     quick_entries: Signal<Vec<QuickEntry>>,
+    command_entries: Signal<Vec<AppEntry>>,
+    bindings: Signal<EntryBindings>,
     loading: Signal<bool>,
     query: Signal<String>,
     window_opacity: Signal<f32>,
@@ -87,6 +90,8 @@ where
             launcher_panel(
                 all_apps,
                 quick_entries,
+                command_entries,
+                bindings,
                 loading,
                 query,
                 window_opacity,
@@ -102,6 +107,8 @@ where
 pub fn launcher_panel<F1, F2, F3, F4>(
     all_apps: Signal<Vec<AppEntry>>,
     quick_entries: Signal<Vec<QuickEntry>>,
+    command_entries: Signal<Vec<AppEntry>>,
+    bindings: Signal<EntryBindings>,
     loading: Signal<bool>,
     query: Signal<String>,
     window_opacity: Signal<f32>,
@@ -122,9 +129,10 @@ where
 
     let filtered_apps = computed(move || {
         let q = query.get();
-        let mut combined = quick_entries.with(|items| quick_entries::to_app_entries(items));
+        let mut combined = command_entries.get();
+        combined.extend(quick_entries.with(|items| quick_entries::to_app_entries(items)));
         all_apps.with(|list| combined.extend(list.iter().cloned()));
-        apps::filter_apps(&combined, &q)
+        bindings.with(|map| apps::filter_apps_with_bindings(&combined, &q, map))
     });
 
     let move_selection = move |delta: isize| {

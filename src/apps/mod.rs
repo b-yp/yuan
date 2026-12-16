@@ -18,6 +18,22 @@ pub enum EntryKind {
     Folder,
     File,
     Link,
+    Extension,
+    Command,
+}
+
+impl EntryKind {
+    /// 界面展示的中文类型标签。
+    pub const fn label(self) -> &'static str {
+        match self {
+            EntryKind::App => "应用",
+            EntryKind::Folder => "文件夹",
+            EntryKind::File => "文件",
+            EntryKind::Link => "链接",
+            EntryKind::Extension => "扩展",
+            EntryKind::Command => "指令",
+        }
+    }
 }
 
 /// A launchable application or quick entry indexed by the launcher.
@@ -37,18 +53,24 @@ pub fn scan_installed_apps() -> Vec<AppEntry> {
     // 在后台扫描线程预先初始化静态拼音词典，避免启动器首次按键输入时产生冷启动延迟。
     warmup_pinyin_matcher();
 
-    #[cfg(target_os = "macos")]
-    {
-        macos::scan_apps()
+    let mut scanned = {
+        #[cfg(target_os = "macos")]
+        {
+            macos::scan_apps()
+        }
+        #[cfg(target_os = "windows")]
+        {
+            windows::scan_apps()
+        }
+        #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+        {
+            Vec::new()
+        }
+    };
+    for app in &mut scanned {
+        app.id = SharedString::from(crate::bindings::app_entry_id(&app.id));
     }
-    #[cfg(target_os = "windows")]
-    {
-        windows::scan_apps()
-    }
-    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
-    {
-        Vec::new()
-    }
+    scanned
 }
 
 fn build_pinyin_matcher(query: &str) -> IbMatcher<'_> {
@@ -98,9 +120,14 @@ pub fn launch_app(target: &str) -> Result<(), String> {
     }
 }
 
-/// 根据 `query` 过滤并排序 `apps`。
+pub fn filter_apps(apps: &[AppEntry], query: &str) -> Vec<AppEntry> {
+    filter_apps_with_bindings(apps, query, &crate::bindings::EntryBindings::default())
+}
+
+/// 根据 `query` 与用户自定义别名（`bindings`）过滤并排序 `apps`。
 ///
 /// 排序优先级：
+/// 0. 别名精确匹配（255）/ 别名前缀匹配（150）
 /// 1. 名称前缀直接匹配（100）
 /// 2. 名称起始处拼音匹配：全拼、首字母或混拼（90）
 /// 3. 英文单词首字母前缀匹配（80）
@@ -108,13 +135,11 @@ pub fn launch_app(target: &str) -> Result<(), String> {
 /// 5. 名称内部拼音匹配（55）
 /// 6. 关键词包含或拼音匹配（40）
 /// 7. 名称有序子序列模糊匹配（20）
-///
-/// 备选轻量方案说明（仅需拼音首字母且追求极小体积/零依赖时）：
-/// 可用静态 `[u32; 20992]` 位掩码表覆盖 `U+4E00..=U+9FFF`（`.rodata` 约 82 KB，
-/// 用 26 个 bit 表示 `'a'..='z'` 以原生支持多音字），在 `scan_installed_apps` 阶段
-/// 通过 `O(1)` 数组索引 `TABLE[(ch as usize) - 0x4E00]` 为每个 `AppEntry`
-/// 预计算 `name_lower` 和 `initials`，从而让 `filter_apps` 退化为纯零分配的 ASCII 切片比较。
-pub fn filter_apps(apps: &[AppEntry], query: &str) -> Vec<AppEntry> {
+pub fn filter_apps_with_bindings(
+    apps: &[AppEntry],
+    query: &str,
+    bindings: &crate::bindings::EntryBindings,
+) -> Vec<AppEntry> {
     let trimmed = query.trim();
     if trimmed.is_empty() {
         return apps.to_vec();
@@ -126,7 +151,8 @@ pub fn filter_apps(apps: &[AppEntry], query: &str) -> Vec<AppEntry> {
 
     for (idx, app) in apps.iter().enumerate() {
         let name_lower = app.name.to_lowercase();
-        if let Some(score) = match_score(app, &name_lower, &q, &matcher) {
+        let alias = bindings.alias_of(app.id.as_ref());
+        if let Some(score) = match_score(app, &name_lower, alias, &q, &matcher) {
             scored.push((score, name_lower, idx));
         }
     }
@@ -141,9 +167,19 @@ pub fn filter_apps(apps: &[AppEntry], query: &str) -> Vec<AppEntry> {
 fn match_score(
     app: &AppEntry,
     name_lower: &str,
+    alias: Option<&str>,
     query_lower: &str,
     matcher: &IbMatcher<'_>,
 ) -> Option<u8> {
+    if let Some(alias_text) = alias {
+        if alias_text == query_lower {
+            return Some(255);
+        }
+        if alias_text.starts_with(query_lower) {
+            return Some(150);
+        }
+    }
+
     if name_lower.starts_with(query_lower) {
         return Some(100);
     }

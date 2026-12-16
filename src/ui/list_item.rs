@@ -5,7 +5,7 @@ use nsh_core::element::{ImageSrc, image};
 use nsh_core::prelude::*;
 
 use crate::apps::EntryKind;
-use super::icons::{app_icon, file_icon, folder_icon, link_icon};
+use super::icons::{app_icon, command_icon, extension_icon, file_icon, folder_icon, link_icon};
 
 /// Renders a single virtualized launcher result row.
 ///
@@ -68,6 +68,8 @@ where
                         .child(when(move || kind() == EntryKind::Folder, || folder_icon(17.0)))
                         .child(when(move || kind() == EntryKind::File, || file_icon(17.0)))
                         .child(when(move || kind() == EntryKind::Link, || link_icon(17.0)))
+                        .child(when(move || kind() == EntryKind::Extension, || extension_icon(17.0)))
+                        .child(when(move || kind() == EntryKind::Command, || command_icon(17.0)))
                         .child(when(move || kind() == EntryKind::App, app_icon)),
                 )
                 .child(

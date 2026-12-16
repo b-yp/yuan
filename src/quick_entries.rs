@@ -103,7 +103,7 @@ pub fn to_app_entries(entries: &[QuickEntry]) -> Vec<AppEntry> {
                 keywords.push("link".to_owned());
             }
             AppEntry {
-                id: SharedString::from(entry.id.clone()),
+                id: SharedString::from(crate::bindings::quick_entry_id(&entry.id)),
                 name: SharedString::from(entry.name.clone()),
                 subtitle: SharedString::from(entry.kind.label()),
                 launch_target: entry.target.clone(),

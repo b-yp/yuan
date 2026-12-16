@@ -107,7 +107,12 @@ where
                                     .unwrap_or_else(|| "按下快捷键...".to_owned()),
                             )
                         } else {
-                            SharedString::from(format_shortcut_label(&shortcut.get()))
+                            let current = shortcut.get();
+                            if current.trim().is_empty() {
+                                SharedString::from("录制快捷键")
+                            } else {
+                                SharedString::from(format_shortcut_label(&current))
+                            }
                         }
                     })
                     .text_xs()
@@ -115,6 +120,8 @@ where
                     .text_color(move || {
                         if recording.get() {
                             theme().primary
+                        } else if shortcut.get().trim().is_empty() {
+                            theme().muted_foreground
                         } else {
                             theme().foreground
                         }

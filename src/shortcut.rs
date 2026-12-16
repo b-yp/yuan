@@ -10,8 +10,125 @@ use nsh_core::storage::Storage;
 
 /// 主窗口全局快捷键默认值。
 pub const DEFAULT_LAUNCHER_SHORTCUT: &str = "alt+space";
+/// 翻译扩展默认全局快捷键。
+pub const DEFAULT_TRANSLATE_SHORTCUT: &str = "ctrl+shift+t";
 
 const STORAGE_KEY_LAUNCHER_SHORTCUT: &str = "launcher_shortcut";
+const STORAGE_KEY_DEFAULTS_SEEDED: &str = "entry_bindings_seeded";
+
+/// 若首次运行尚未初始化默认条目快捷键，则预置翻译扩展的默认快捷键。
+pub fn ensure_default_entry_bindings() -> crate::bindings::EntryBindings {
+    let mut bindings = crate::bindings::load_bindings();
+    if Storage::get_item(STORAGE_KEY_DEFAULTS_SEEDED).is_none() {
+        if bindings.hotkey_of("ext:translate").is_none() {
+            bindings.set_hotkey("ext:translate", Some(DEFAULT_TRANSLATE_SHORTCUT.to_owned()));
+            crate::bindings::save_bindings(&bindings);
+        }
+        let _ = Storage::set_item(STORAGE_KEY_DEFAULTS_SEEDED, "1");
+    }
+    bindings
+}
+
+/// 启动时批量注册全部已绑定全局快捷键的条目。
+pub fn register_all_entry_hotkeys<F>(bindings: &crate::bindings::EntryBindings, on_trigger: F)
+where
+    F: Fn(&str) + Copy + 'static,
+{
+    for (entry_id, hotkey) in bindings.hotkey_entries() {
+        let id = entry_id.clone();
+        drop(register_global_shortcut(&hotkey, move || on_trigger(&id)));
+    }
+}
+
+/// 清除指定条目的全局快捷键并持久化。
+pub fn clear_entry_hotkey(bindings: Signal<crate::bindings::EntryBindings>, entry_id: &str) {
+    let old_hotkey = bindings.with_untracked(|map| map.hotkey_of(entry_id).map(str::to_owned));
+    if let Some(old) = old_hotkey {
+        unregister_global_shortcut(&old);
+    }
+    bindings.update(|map| {
+        map.set_hotkey(entry_id, None);
+        crate::bindings::save_bindings(map);
+    });
+}
+
+/// 更新或绑定指定条目的全局快捷键：包含与主窗口快捷键、其他条目快捷键的冲突检测及失败回滚。
+pub fn update_entry_hotkey<F>(
+    owner: Owner,
+    bindings: Signal<crate::bindings::EntryBindings>,
+    launcher_shortcut: Signal<String>,
+    error_signal: Signal<Option<String>>,
+    entry_id: String,
+    new_shortcut: String,
+    on_trigger: F,
+) where
+    F: Fn(&str) + Copy + 'static,
+{
+    let normalized = new_shortcut.trim().to_lowercase();
+    let old_shortcut = bindings.with_untracked(|map| map.hotkey_of(&entry_id).map(str::to_owned));
+
+    if old_shortcut.as_deref() == Some(normalized.as_str()) {
+        error_signal.set(None);
+        return;
+    }
+
+    if normalized.eq_ignore_ascii_case(&launcher_shortcut.get_untracked()) {
+        let label = format_shortcut_label(&normalized);
+        error_signal.set(Some(format!(
+            "快捷键 {label} 已被主启动器窗口占用，请使用其他组合"
+        )));
+        return;
+    }
+
+    let conflict_id = bindings.with_untracked(|map| {
+        map.find_entry_by_hotkey(&normalized)
+            .filter(|other| *other != entry_id.as_str())
+            .map(str::to_owned)
+    });
+    if conflict_id.is_some() {
+        let label = format_shortcut_label(&normalized);
+        error_signal.set(Some(format!(
+            "快捷键 {label} 已被其他条目占用，请先清除后再绑定"
+        )));
+        return;
+    }
+
+    if let Some(ref old) = old_shortcut {
+        unregister_global_shortcut(old);
+    }
+
+    let trigger_id = entry_id.clone();
+    let answer = owner.run(|| {
+        register_global_shortcut(&normalized, move || {
+            on_trigger(&trigger_id);
+        })
+    });
+
+    owner.run(|| {
+        spawn(async move {
+            if answer.await {
+                bindings.update(|map| {
+                    map.set_hotkey(&entry_id, Some(normalized));
+                    crate::bindings::save_bindings(map);
+                });
+                error_signal.set(None);
+            } else {
+                if let Some(old) = old_shortcut {
+                    let rollback_id = entry_id.clone();
+                    drop(owner.run(|| {
+                        register_global_shortcut(&old, move || {
+                            on_trigger(&rollback_id);
+                        })
+                    }));
+                }
+                let label = format_shortcut_label(&normalized);
+                error_signal.set(Some(format!(
+                    "快捷键 {label} 已被系统或其他应用占用，请尝试其他组合"
+                )));
+            }
+        });
+    });
+}
 
 /// 从本地存储读取主窗口快捷键，若未设置或格式无效则返回默认值。
 pub fn load_launcher_shortcut() -> String {
