@@ -10,7 +10,17 @@ use ib_matcher::pinyin::PinyinNotation;
 use nsh_core::element::ImageSrc;
 use nsh_core::prelude::SharedString;
 
-/// A launchable application indexed by the launcher.
+/// 启动器条目类型。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum EntryKind {
+    #[default]
+    App,
+    Folder,
+    File,
+    Link,
+}
+
+/// A launchable application or quick entry indexed by the launcher.
 #[derive(Debug, Clone, PartialEq)]
 pub struct AppEntry {
     pub id: SharedString,
@@ -19,6 +29,7 @@ pub struct AppEntry {
     pub launch_target: String,
     pub keywords: Vec<String>,
     pub icon: Option<ImageSrc>,
+    pub kind: EntryKind,
 }
 
 /// Scans installed applications for the current platform.
@@ -205,6 +216,7 @@ mod tests {
             launch_target: format!("shell:AppsFolder\\{name}"),
             keywords: keywords.iter().map(|k| (*k).to_owned()).collect(),
             icon: None,
+            kind: EntryKind::App,
         }
     }
 

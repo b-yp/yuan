@@ -4,24 +4,27 @@ use nsh_base::{button, theme};
 use nsh_core::element::{ImageSrc, image};
 use nsh_core::prelude::*;
 
-use super::icons::app_icon;
+use crate::apps::EntryKind;
+use super::icons::{app_icon, file_icon, folder_icon, link_icon};
 
 /// Renders a single virtualized launcher result row.
 ///
 /// All dynamic values are passed as closures so a recycled cell tracks its current index.
-pub fn app_row<F1, F2, F3, F4, F5>(
+pub fn app_row<F1, F2, F3, F4, F5, F6>(
     name: F1,
     subtitle: F2,
     icon: F3,
-    selected: F4,
-    on_press: F5,
+    kind: F4,
+    selected: F5,
+    on_press: F6,
 ) -> impl IntoElement
 where
     F1: Fn() -> SharedString + 'static,
     F2: Fn() -> SharedString + 'static,
     F3: Fn() -> Option<ImageSrc> + Copy + 'static,
-    F4: Fn() -> bool + 'static,
-    F5: Fn() + 'static,
+    F4: Fn() -> EntryKind + Copy + 'static,
+    F5: Fn() -> bool + 'static,
+    F6: Fn() + 'static,
 {
     let name_text = text(name)
         .flex_1()
@@ -62,7 +65,10 @@ where
                         .items_center()
                         .justify_center()
                         .style_when(move || icon().is_some(), |s| s.hidden())
-                        .child(app_icon()),
+                        .child(when(move || kind() == EntryKind::Folder, || folder_icon(17.0)))
+                        .child(when(move || kind() == EntryKind::File, || file_icon(17.0)))
+                        .child(when(move || kind() == EntryKind::Link, || link_icon(17.0)))
+                        .child(when(move || kind() == EntryKind::App, app_icon)),
                 )
                 .child(
                     image(move || icon().unwrap_or_else(|| ImageSrc::from("")))

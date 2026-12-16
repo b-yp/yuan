@@ -142,6 +142,7 @@ pub fn scan_apps() -> Vec<AppEntry> {
             launch_target: app.path,
             keywords: app.meta.keywords,
             icon: None,
+            kind: super::EntryKind::App,
         })
         .collect();
 

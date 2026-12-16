@@ -1,4 +1,5 @@
-use nsh_app_yuan::apps::AppEntry;
+use nsh_app_yuan::apps::{AppEntry, EntryKind};
+use nsh_app_yuan::quick_entries::QuickEntry;
 use nsh_app_yuan::settings::GeneralSettingsState;
 use nsh_app_yuan::{launcher_panel, settings_panel};
 use nsh_core::platform::Appearance;
@@ -16,6 +17,7 @@ fn TestLauncher() -> impl IntoElement {
             launch_target: "shell:AppsFolder\\Code".to_owned(),
             keywords: vec!["visual studio code".to_owned(), "editor".to_owned()],
             icon: None,
+            kind: EntryKind::App,
         },
         AppEntry {
             id: SharedString::from("notepad"),
@@ -24,6 +26,7 @@ fn TestLauncher() -> impl IntoElement {
             launch_target: "shell:AppsFolder\\Notepad".to_owned(),
             keywords: vec!["notepad".to_owned()],
             icon: None,
+            kind: EntryKind::App,
         },
         AppEntry {
             id: SharedString::from("edge"),
@@ -32,8 +35,10 @@ fn TestLauncher() -> impl IntoElement {
             launch_target: "shell:AppsFolder\\Edge".to_owned(),
             keywords: vec!["microsoft edge".to_owned(), "browser".to_owned()],
             icon: None,
+            kind: EntryKind::App,
         },
     ]);
+    let quick_entries = signal(Vec::<QuickEntry>::new());
     let loading = signal(false);
     let query = signal(String::new());
     let launched = signal(SharedString::from("none"));
@@ -44,6 +49,7 @@ fn TestLauncher() -> impl IntoElement {
     view().flex_1().child(
         view().flex_1().child(launcher_panel(
             apps,
+            quick_entries,
             loading,
             query,
             launcher_panel_opacity,
@@ -69,10 +75,10 @@ fn filters_and_launches_apps_with_keyboard_and_press() -> Result<(), String> {
     app.wait_for("Visual Studio Code")?;
     app.wait_for("Notepad")?;
     app.wait_for("Microsoft Edge")?;
-    app.wait_for("共 3 个应用")?;
+    app.wait_for("共 3 个项目")?;
 
     // Type initials "vsc" -> filters down to Visual Studio Code and updates status bar.
-    app.type_text("text:输入应用名称筛选...", "vsc")?;
+    app.type_text("text:输入应用、文件夹、文件或链接筛选...", "vsc")?;
     app.wait_for_gone("Notepad", std::time::Duration::from_secs(1))?;
     assert!(app.screen().shows("Visual Studio Code"));
     app.wait_for("匹配 1 个结果")?;
@@ -85,22 +91,22 @@ fn filters_and_launches_apps_with_keyboard_and_press() -> Result<(), String> {
     app.clear("text:vsc")?;
     app.wait_for("Notepad")?;
     app.press_key("down")?;
-    app.submit("text:输入应用名称筛选...")?;
+    app.submit("text:输入应用、文件夹、文件或链接筛选...")?;
     app.wait_for("text:launched:Notepad")?;
 
     // Empty match shows empty state and status bar reflects zero matches.
-    app.type_text("text:输入应用名称筛选...", "nonexistent_app_xyz")?;
+    app.type_text("text:输入应用、文件夹、文件或链接筛选...", "nonexistent_app_xyz")?;
     app.wait_for("未找到匹配的应用")?;
     app.wait_for("无匹配结果")?;
 
     // Typing `translate` switches the enter hint to "翻译".
     app.clear("text:nonexistent_app_xyz")?;
-    app.type_text("text:输入应用名称筛选...", "translate hello")?;
+    app.type_text("text:输入应用、文件夹、文件或链接筛选...", "translate hello")?;
     app.wait_for("翻译")?;
 
     // Clear and filter "edge" -> press row directly.
     app.clear("text:translate hello")?;
-    app.type_text("text:输入应用名称筛选...", "edge")?;
+    app.type_text("text:输入应用、文件夹、文件或链接筛选...", "edge")?;
     app.wait_for("Microsoft Edge")?;
     app.press("Microsoft Edge")?;
     app.wait_for("text:launched:Microsoft Edge")?;
@@ -130,6 +136,7 @@ fn TestSettings() -> impl IntoElement {
         autostart_enabled,
         autostart_busy,
         autostart_error,
+        quick_entries: signal(Vec::new()),
     };
     view()
         .flex_1()
@@ -211,6 +218,7 @@ fn TestCustomShortcutSettings() -> impl IntoElement {
         autostart_enabled: signal(false),
         autostart_busy: signal(false),
         autostart_error: signal(None::<String>),
+        quick_entries: signal(Vec::new()),
     };
     view()
         .flex_1()

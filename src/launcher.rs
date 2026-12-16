@@ -9,6 +9,7 @@ use nsh_core::element::desktop::{current_window, window as app_window};
 use nsh_core::prelude::*;
 
 use crate::apps::{self, AppEntry};
+use crate::quick_entries::{self, QuickEntry};
 use crate::ui::{app_row, logo_button, search_icon, status_bar};
 
 /// Spawns background application scanning followed by asynchronous icon loading.
@@ -55,6 +56,7 @@ pub fn load_apps_async(all_apps: Signal<Vec<AppEntry>>, loading: Signal<bool>) {
 pub fn launcher_window<F1, F2, F3, F4>(
     open: Signal<bool>,
     all_apps: Signal<Vec<AppEntry>>,
+    quick_entries: Signal<Vec<QuickEntry>>,
     loading: Signal<bool>,
     query: Signal<String>,
     window_opacity: Signal<f32>,
@@ -84,6 +86,7 @@ where
             current_window().focus();
             launcher_panel(
                 all_apps,
+                quick_entries,
                 loading,
                 query,
                 window_opacity,
@@ -95,9 +98,10 @@ where
         })
 }
 
-/// Launcher panel: search input + virtualized filtered application list.
+/// Launcher panel: search input + virtualized filtered application & quick entry list.
 pub fn launcher_panel<F1, F2, F3, F4>(
     all_apps: Signal<Vec<AppEntry>>,
+    quick_entries: Signal<Vec<QuickEntry>>,
     loading: Signal<bool>,
     query: Signal<String>,
     window_opacity: Signal<f32>,
@@ -118,7 +122,9 @@ where
 
     let filtered_apps = computed(move || {
         let q = query.get();
-        all_apps.with(|list| apps::filter_apps(list, &q))
+        let mut combined = quick_entries.with(|items| quick_entries::to_app_entries(items));
+        all_apps.with(|list| combined.extend(list.iter().cloned()));
+        apps::filter_apps(&combined, &q)
     });
 
     let move_selection = move |delta: isize| {
@@ -230,7 +236,7 @@ where
                     input()
                         .flex_1()
                         .auto_focus(true)
-                        .placeholder("输入应用名称筛选...")
+                        .placeholder("输入应用、文件夹、文件或链接筛选...")
                         .placeholder_color(|| color(theme().muted_foreground))
                         .caret_color(|| color(theme().primary))
                         .submit_behavior(SubmitBehavior::Submit)
@@ -283,6 +289,9 @@ where
                                     })
                                 },
                                 move || entry.with(|e| e.as_ref().and_then(|a| a.icon.clone())),
+                                move || {
+                                    entry.with(|e| e.as_ref().map(|a| a.kind).unwrap_or_default())
+                                },
                                 move || selected_index.get() == at.index(),
                                 move || {
                                     if let Some(app) = entry.get_untracked() {
@@ -317,7 +326,7 @@ where
                             SharedString::from(format!("匹配 {count} 个结果"))
                         }
                     } else {
-                        SharedString::from(format!("共 {count} 个应用"))
+                        SharedString::from(format!("共 {count} 个项目"))
                     }
                 }
             },

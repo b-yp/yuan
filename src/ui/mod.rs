@@ -12,7 +12,10 @@ pub mod switch;
 
 pub use button::{logo_button, sidebar_nav_item};
 pub use card::{info_row, link_row, section_title, setting_row, settings_card};
-pub use icons::{about_icon, app_icon, brand_logo, general_icon, rotate_ccw_icon, search_icon};
+pub use icons::{
+    about_icon, app_icon, brand_logo, edit_icon, file_icon, folder_icon, general_icon, link_icon,
+    quick_entry_icon, rotate_ccw_icon, search_icon, trash_icon, upload_icon,
+};
 pub use list_item::app_row;
 pub use segmented::segmented_control;
 pub use shortcut::{reset_shortcut_button, shortcut_recorder};

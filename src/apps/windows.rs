@@ -84,6 +84,7 @@ pub fn scan_apps() -> Vec<AppEntry> {
             launch_target,
             keywords,
             icon: None,
+            kind: super::EntryKind::App,
         });
     }
 

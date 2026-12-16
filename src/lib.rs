@@ -3,6 +3,7 @@
 pub mod apps;
 pub mod autostart;
 pub mod launcher;
+pub mod quick_entries;
 pub mod settings;
 pub mod shortcut;
 pub mod theme;
@@ -14,7 +15,7 @@ use nsh_core::desktop::QuitMode;
 use nsh_core::element::desktop::{main_window, register_global_shortcut, set_quit_mode};
 use nsh_core::prelude::*;
 
-use apps::AppEntry;
+use apps::{AppEntry, EntryKind};
 
 pub use launcher::launcher_panel;
 pub use settings::settings_panel;
@@ -47,6 +48,7 @@ pub fn App() -> impl IntoElement {
     let autostart_enabled = signal(false);
     let autostart_busy = signal(false);
     let autostart_error = signal(None::<String>);
+    let quick_entries = signal(quick_entries::load_quick_entries());
     let settings_state = settings::GeneralSettingsState {
         appearance,
         window_opacity,
@@ -55,6 +57,7 @@ pub fn App() -> impl IntoElement {
         autostart_enabled,
         autostart_busy,
         autostart_error,
+        quick_entries,
     };
     let translate_url = signal("https://fanyi.sogou.com/".to_owned());
     let query = signal(String::new());
@@ -80,8 +83,15 @@ pub fn App() -> impl IntoElement {
     };
 
     let launch_selected = move |app: &AppEntry| {
-        if let Err(err) = apps::launch_app(&app.launch_target) {
-            eprintln!("Failed to launch {}: {}", app.name, err);
+        match app.kind {
+            EntryKind::App => {
+                if let Err(err) = apps::launch_app(&app.launch_target) {
+                    eprintln!("Failed to launch {}: {}", app.name, err);
+                }
+            }
+            EntryKind::Folder | EntryKind::File | EntryKind::Link => {
+                quick_entries::open_quick_entry(app.kind, &app.launch_target);
+            }
         }
         open.set(false);
         query.set(String::new());
@@ -140,6 +150,7 @@ pub fn App() -> impl IntoElement {
         launcher::launcher_window(
             open,
             all_apps,
+            quick_entries,
             loading,
             query,
             window_opacity,
