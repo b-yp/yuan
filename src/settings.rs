@@ -102,6 +102,7 @@ where
 
     let mut attrs = WindowAttributes::default();
     attrs.title_bar = Some(title_bar_opts);
+    attrs.min_size = Some(Some(size(px(660.0), px(440.0))));
 
     app_window()
         .id("settings")
@@ -226,7 +227,6 @@ where
                     view()
                         .w_full()
                         .p_6()
-                        .items_center()
                         .child(when(
                             move || active_tab.get() == SettingsTab::General,
                             move || {
@@ -316,7 +316,6 @@ where
 
     view()
         .w_full()
-        .max_w(px(460.0))
         .flex_col()
         .gap_5()
         .child(
@@ -741,7 +740,6 @@ fn quick_entries_page(entries: Signal<Vec<QuickEntry>>) -> impl IntoElement {
 
     view()
         .w_full()
-        .max_w(px(460.0))
         .flex_col()
         .gap_5()
         .on_file_drag_enter(move || {
@@ -1206,7 +1204,6 @@ where
 
     view()
         .w_full()
-        .max_w(px(520.0))
         .flex_col()
         .gap_4()
         .child(toolbar)
@@ -1578,7 +1575,6 @@ fn about_page() -> impl IntoElement {
 
     view()
         .w_full()
-        .max_w(px(460.0))
         .flex_col()
         .items_center()
         .gap_6()
