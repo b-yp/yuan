@@ -228,14 +228,14 @@ where
                         .text_color(move || theme().foreground),
                 ),
         )
-        .child(
-            scroll()
-                .flex_1()
-                .w_full()
-                .child(
+        .child(when(
+            move || active_tab.get() != SettingsTab::Shortcuts,
+            move || {
+                scroll().flex_1().w_full().child(
                     view()
                         .w_full()
                         .p_6()
+                        .items_center()
                         .child(when(
                             move || active_tab.get() == SettingsTab::General,
                             move || {
@@ -255,21 +255,28 @@ where
                             move || quick_entries_page(state.quick_entries),
                         ))
                         .child(when(
-                            move || active_tab.get() == SettingsTab::Shortcuts,
-                            move || {
-                                shortcuts_page(
-                                    state,
-                                    on_update_entry_hotkey,
-                                    on_clear_entry_hotkey,
-                                )
-                            },
-                        ))
-                        .child(when(
                             move || active_tab.get() == SettingsTab::About,
                             about_page,
                         )),
-                ),
-        );
+                )
+            },
+        ))
+        .child(when(
+            move || active_tab.get() == SettingsTab::Shortcuts,
+            move || {
+                view()
+                    .flex_1()
+                    .min_h(px(0.0))
+                    .w_full()
+                    .p_6()
+                    .items_center()
+                    .child(shortcuts_page(
+                        state,
+                        on_update_entry_hotkey,
+                        on_clear_entry_hotkey,
+                    ))
+            },
+        ));
 
     view()
         .flex_1()
@@ -1051,13 +1058,7 @@ where
             });
         }
 
-        const MAX_RENDERED: usize = 60;
-        let total = matched.len();
-        let truncated = total > MAX_RENDERED && query.trim().is_empty();
-        if truncated {
-            matched.truncate(MAX_RENDERED);
-        }
-        (matched, total, truncated)
+        matched
     });
 
     let toolbar = view()
@@ -1168,36 +1169,47 @@ where
                 ),
         );
 
+    let empty_view = || {
+        view()
+            .w_full()
+            .py_8()
+            .items_center()
+            .justify_center()
+            .child(
+                text("没有匹配的条目")
+                    .text_sm()
+                    .text_color(move || theme().muted_foreground),
+            )
+    };
+
     let list_card = view()
+        .flex_1()
+        .min_h(px(0.0))
         .w_full()
         .bg(move || theme().card)
         .border_1()
         .border_color(move || theme().border)
         .rounded(px(10.0))
         .overflow_hidden()
-        .child(dynamic(move || {
-            let (items, _, _) = visible_entries.get();
-            if items.is_empty() {
-                return view()
-                    .w_full()
-                    .py_8()
-                    .items_center()
-                    .justify_center()
-                    .child(
-                        text("没有匹配的条目")
-                            .text_sm()
-                            .text_color(move || theme().muted_foreground),
-                    )
-                    .into_element();
-            }
-            let count = items.len();
-            view()
-                .w_full()
-                .flex_col()
-                .children(items.into_iter().enumerate().map(move |(idx, entry)| {
+        .child(
+            list(
+                move || visible_entries.with(Vec::len),
+                move |at| {
+                    let entry = visible_entries
+                        .with_untracked(|items| items.get(at.index()).cloned())
+                        .unwrap_or_else(|| AppEntry {
+                            id: SharedString::default(),
+                            name: SharedString::default(),
+                            subtitle: SharedString::default(),
+                            launch_target: String::new(),
+                            keywords: Vec::new(),
+                            icon: None,
+                            kind: EntryKind::App,
+                        });
+                    let has_divider = at.index() + 1 < visible_entries.with_untracked(Vec::len);
                     shortcut_binding_row(
                         entry,
-                        idx + 1 < count,
+                        has_divider,
                         state.entry_bindings,
                         state.entry_hotkey_error,
                         editing_alias_id,
@@ -1206,12 +1218,20 @@ where
                         on_update_entry_hotkey,
                         on_clear_entry_hotkey,
                     )
-                    .into_element()
-                }))
-                .into_element()
-        }));
+                },
+            )
+            .keys(move || {
+                visible_entries
+                    .with(|items| items.iter().map(|a| a.id.clone()).collect::<Vec<_>>())
+            })
+            .estimated_item_size(px(56.0))
+            .empty(empty_view())
+            .flex_1(),
+        );
 
     view()
+        .flex_1()
+        .min_h(px(0.0))
         .w_full()
         .flex_col()
         .gap_4()
@@ -1229,6 +1249,8 @@ where
         ))
         .child(
             view()
+                .flex_1()
+                .min_h(px(0.0))
                 .w_full()
                 .flex_col()
                 .gap_2()
@@ -1241,15 +1263,8 @@ where
                         .child(section_title("快捷键与别名"))
                         .child(
                             text(move || {
-                                let (shown, total, truncated) = visible_entries.get();
-                                if truncated {
-                                    SharedString::from(format!(
-                                        "显示前 {} 项（共 {total} 项，可搜索筛选）",
-                                        shown.len()
-                                    ))
-                                } else {
-                                    SharedString::from(format!("共 {total} 项"))
-                                }
+                                let total = visible_entries.with(Vec::len);
+                                SharedString::from(format!("共 {total} 项"))
                             })
                             .px_1()
                             .text_xs()
