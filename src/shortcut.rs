@@ -53,16 +53,18 @@ pub fn clear_entry_hotkey(bindings: Signal<crate::bindings::EntryBindings>, entr
 }
 
 /// 更新或绑定指定条目的全局快捷键：包含与主窗口快捷键、其他条目快捷键的冲突检测及失败回滚。
-pub fn update_entry_hotkey<F>(
+pub fn update_entry_hotkey<F, FName>(
     owner: Owner,
     bindings: Signal<crate::bindings::EntryBindings>,
     launcher_shortcut: Signal<String>,
     error_signal: Signal<Option<String>>,
     entry_id: String,
     new_shortcut: String,
+    resolve_name: FName,
     on_trigger: F,
 ) where
     F: Fn(&str) + Copy + 'static,
+    FName: Fn(&str) -> String + Copy + 'static,
 {
     let normalized = new_shortcut.trim().to_lowercase();
     let old_shortcut = bindings.with_untracked(|map| map.hotkey_of(&entry_id).map(str::to_owned));
@@ -75,7 +77,7 @@ pub fn update_entry_hotkey<F>(
     if normalized.eq_ignore_ascii_case(&launcher_shortcut.get_untracked()) {
         let label = format_shortcut_label(&normalized);
         error_signal.set(Some(format!(
-            "快捷键 {label} 已被主启动器窗口占用，请使用其他组合"
+            "快捷键 {label} 已被「显示主窗口」占用，请使用其他组合"
         )));
         return;
     }
@@ -85,10 +87,11 @@ pub fn update_entry_hotkey<F>(
             .filter(|other| *other != entry_id.as_str())
             .map(str::to_owned)
     });
-    if conflict_id.is_some() {
+    if let Some(other_id) = conflict_id {
         let label = format_shortcut_label(&normalized);
+        let conflict_name = resolve_name(&other_id);
         error_signal.set(Some(format!(
-            "快捷键 {label} 已被其他条目占用，请先清除后再绑定"
+            "快捷键 {label} 已被「{conflict_name}」占用，请先清除后再绑定"
         )));
         return;
     }
@@ -146,22 +149,36 @@ pub fn save_launcher_shortcut(shortcut: &str) {
     let _ = Storage::set_item(STORAGE_KEY_LAUNCHER_SHORTCUT, shortcut);
 }
 
-/// 更新主窗口全局快捷键：在 `owner` 生命周期下先注销旧热键并尝试注册新热键，
+/// 更新主窗口全局快捷键：在 `owner` 生命周期下先检查条目冲突，再注销旧热键并尝试注册新热键，
 /// 失败时自动回滚并写入错误提示。
-pub fn update_launcher_shortcut<F1, F2>(
+pub fn update_launcher_shortcut<F1, F2, FName>(
     owner: Owner,
     launcher_shortcut: Signal<String>,
+    entry_bindings: Signal<crate::bindings::EntryBindings>,
     shortcut_error: Signal<Option<String>>,
     new_shortcut: String,
+    resolve_name: FName,
     on_trigger: F1,
     on_applied: F2,
 ) where
     F1: Fn() + Copy + 'static,
     F2: Fn(&str) + Copy + 'static,
+    FName: Fn(&str) -> String + Copy + 'static,
 {
     let old_shortcut = launcher_shortcut.get_untracked();
     if new_shortcut == old_shortcut {
         shortcut_error.set(None);
+        return;
+    }
+
+    let conflict_id = entry_bindings
+        .with_untracked(|map| map.find_entry_by_hotkey(&new_shortcut).map(str::to_owned));
+    if let Some(other_id) = conflict_id {
+        let label = format_shortcut_label(&new_shortcut);
+        let conflict_name = resolve_name(&other_id);
+        shortcut_error.set(Some(format!(
+            "快捷键 {label} 已被「{conflict_name}」占用，请先清除后再绑定"
+        )));
         return;
     }
 

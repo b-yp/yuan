@@ -1,6 +1,7 @@
 //! 快捷键录制器与重置按钮组件，基于 `nsh_base::button` 与主题 Token 构建。
 
 use nsh_base::{button, theme};
+use nsh_core::element::desktop::current_window;
 use nsh_core::prelude::*;
 
 use super::icons::rotate_ccw_icon;
@@ -18,6 +19,18 @@ where
 {
     let wrap_ref = element_ref();
     let held_preview = signal(None::<String>);
+
+    current_window().on_focus_change(move |focused| {
+        if !focused && recording.get_untracked() {
+            if held_preview.get_untracked().is_some() {
+                error_message.set(Some(
+                    "录制被中断，该组合键可能已被系统或其他应用占用".to_owned(),
+                ));
+            }
+            recording.set(false);
+            held_preview.set(None);
+        }
+    });
 
     view()
         .element_ref(&wrap_ref)

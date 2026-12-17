@@ -220,6 +220,35 @@ pub fn trigger_entry_by_id(
     false
 }
 
+/// 根据 `EntryId` 解析可读名称（用于快捷键冲突提示等场景）。
+pub fn resolve_entry_name(
+    entry_id: &str,
+    command_registry: Signal<CommandRegistry>,
+    quick_entries: Signal<Vec<QuickEntry>>,
+    all_apps: Signal<Vec<AppEntry>>,
+) -> String {
+    if let Some(name) =
+        command_registry.with_untracked(|reg| reg.get(entry_id).map(|item| item.name.clone()))
+    {
+        return name;
+    }
+    if let Some(name) = quick_entries.with_untracked(|list| {
+        list.iter()
+            .find(|item| quick_entry_id(&item.id) == entry_id)
+            .map(|item| item.name.clone())
+    }) {
+        return name;
+    }
+    if let Some(name) = all_apps.with_untracked(|list| {
+        list.iter()
+            .find(|item| item.id.as_ref() == entry_id)
+            .map(|item| item.name.to_string())
+    }) {
+        return name;
+    }
+    entry_id.to_owned()
+}
+
 #[cfg(test)]
 mod tests {
     use std::cell::Cell;

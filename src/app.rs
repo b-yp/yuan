@@ -130,6 +130,10 @@ pub fn App() -> impl IntoElement {
         shortcut::register_all_entry_hotkeys(map, trigger_entry_by_id);
     });
 
+    let resolve_entry_name = move |entry_id: &str| {
+        commands::resolve_entry_name(entry_id, command_registry, quick_entries, all_apps)
+    };
+
     let on_change_appearance = move |next| theme::update_appearance(appearance, next);
     let on_change_opacity = move |next| window_opacity.set(theme::clamp_window_opacity(next));
     let on_commit_opacity = move |next| {
@@ -141,8 +145,10 @@ pub fn App() -> impl IntoElement {
         shortcut::update_launcher_shortcut(
             app_owner,
             launcher_shortcut,
+            entry_bindings,
             shortcut_error,
             new_shortcut,
+            resolve_entry_name,
             toggle_launcher,
             move |active| tray::setup_tray(toggle_launcher, run_translate, active),
         );
@@ -164,6 +170,7 @@ pub fn App() -> impl IntoElement {
             entry_hotkey_error,
             entry_id,
             new_shortcut,
+            resolve_entry_name,
             trigger_entry_by_id,
         );
     };
