@@ -1,7 +1,7 @@
 //! 应用根组件装配：协调全局快捷键、系统托盘、启动器弹窗、翻译窗口与设置窗口。
 
 use nsh_core::desktop::QuitMode;
-use nsh_core::element::desktop::{main_window, register_global_shortcut, set_quit_mode};
+use nsh_core::element::desktop::{WindowRef, main_window, register_global_shortcut, set_quit_mode};
 use nsh_core::prelude::*;
 
 use crate::apps::AppEntry;
@@ -20,6 +20,7 @@ pub fn App() -> impl IntoElement {
     let open = signal(true);
     let translate_open = signal(false);
     let settings_open = signal(false);
+    let settings_win = signal(None::<WindowRef>);
     let initial_appearance = theme::load_appearance();
     theme::apply_appearance(initial_appearance);
     let appearance = signal(initial_appearance);
@@ -59,7 +60,19 @@ pub fn App() -> impl IntoElement {
         open.set(false);
         query.set(String::new());
         autostart::refresh_launch_at_login(app_owner, autostart_enabled);
-        settings_open.set(true);
+        // 窗口已打开（如最小化或被遮挡）时，恢复并聚焦现有窗口
+        if settings_open.get_untracked() {
+            settings_win.with_untracked(|win| {
+                if let Some(win) = win {
+                    if win.state().is_some_and(|s| s.minimized) {
+                        win.restore();
+                    }
+                    win.focus();
+                }
+            });
+        } else {
+            settings_open.set(true);
+        }
     };
 
     let command_registry = signal(commands::build_builtin_registry(
@@ -179,6 +192,7 @@ pub fn App() -> impl IntoElement {
         translate::translate_window(translate_open, translate_url).into_element(),
         settings::settings_window(
             settings_open,
+            settings_win,
             settings_state,
             on_change_appearance,
             on_change_opacity,

@@ -2,7 +2,7 @@
 
 use nsh_base::{button, input, theme, tooltip};
 use nsh_core::desktop::{TitleBarOptions, TitleBarStyle, WindowAttributes, WindowKind, WindowPosition};
-use nsh_core::element::desktop::{current_window, title_bar, window as app_window};
+use nsh_core::element::desktop::{WindowRef, current_window, title_bar, window as app_window};
 use nsh_core::file_dialog::OpenDialog;
 use nsh_core::platform::Appearance;
 use nsh_core::prelude::*;
@@ -78,6 +78,7 @@ impl SettingsTab {
 /// 构建独立设置窗口。
 pub fn settings_window<F1, F2, F3, F4, F5, F6, F7>(
     open: Signal<bool>,
+    window_ref: Signal<Option<WindowRef>>,
     state: GeneralSettingsState,
     on_change_appearance: F1,
     on_change_opacity: F2,
@@ -112,9 +113,16 @@ where
         .default_size(size(px(720.0), px(500.0)))
         .default_position(WindowPosition::Center)
         .open(open)
-        .on_open_change(move |change| open.set(change.open))
+        .on_open_change(move |change| {
+            open.set(change.open);
+            if !change.open {
+                window_ref.set(None);
+            }
+        })
         .content(move || {
-            current_window().focus();
+            let win = current_window();
+            window_ref.set(Some(win.clone()));
+            win.focus();
             settings_panel(
                 state,
                 on_change_appearance,
