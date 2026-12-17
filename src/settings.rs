@@ -13,10 +13,11 @@ use crate::quick_entries::{self, AddResult, QuickEntry, QuickEntryKind};
 use crate::shortcut::DEFAULT_LAUNCHER_SHORTCUT;
 use crate::theme::{MAX_WINDOW_OPACITY, MIN_WINDOW_OPACITY};
 use crate::ui::{
-    about_icon, app_icon, brand_logo, command_icon, edit_icon, extension_icon, file_icon,
-    folder_icon, general_icon, info_row, keyboard_icon, link_icon, link_row, quick_entry_icon,
-    reset_shortcut_button, section_title, segmented_control, setting_row, setting_slider,
-    setting_switch, settings_card, shortcut_recorder, sidebar_nav_item, trash_icon, upload_icon,
+    about_icon, app_icon, brand_logo, clearable_shortcut_recorder, command_icon, edit_icon,
+    extension_icon, file_icon, folder_icon, general_icon, info_row, keyboard_icon, link_icon,
+    link_row, quick_entry_icon, reset_shortcut_button, section_title, segmented_control,
+    setting_row, setting_slider, setting_switch, settings_card, shortcut_recorder,
+    sidebar_nav_item, trash_icon, upload_icon,
 };
 
 /// 设置窗口所需的响应式状态集合。
@@ -1421,20 +1422,27 @@ where
                 let save_id = id_for_alias_save.clone();
                 let blur_id = id_for_alias_save.clone();
                 input()
+                    .auto_focus(true)
                     .value(editing_alias_text)
                     .placeholder("输入别名")
-                    .w(px(84.0))
+                    .w(px(72.0))
                     .h(px(28.0))
                     .px_2()
                     .rounded(px(6.0))
                     .border_1()
                     .border_color(move || theme().primary)
                     .bg(move || theme().background)
+                    .submit_behavior(SubmitBehavior::Submit)
                     .text_xs()
                     .text_color(move || theme().foreground)
                     .on_change(move |v: &str| editing_alias_text.set(v.to_owned()))
                     .on_submit(move |_: &str| commit_alias(&save_id))
                     .on_blur(move || commit_alias(&blur_id))
+                    .on_key_press(move |key: &str| {
+                        if key == "Escape" {
+                            editing_alias_id.set(None);
+                        }
+                    })
             },
         ))
         .child(when(
@@ -1447,7 +1455,7 @@ where
                 let check_id = id_for_alias_label.clone();
                 button()
                     .h(px(28.0))
-                    .min_w(px(64.0))
+                    .w(px(72.0))
                     .px_2()
                     .rounded(px(6.0))
                     .border_1()
@@ -1522,38 +1530,21 @@ where
     });
 
     let id_for_update = signal(entry_id.clone());
-    let id_for_clear = entry_id.clone();
-    let id_for_has_hotkey = entry_id.clone();
+    let id_for_clear = signal(entry_id.clone());
 
     let hotkey_controls = view()
         .flex_shrink_0()
         .flex_row()
         .items_center()
-        .gap_1()
-        .child(shortcut_recorder(
+        .child(clearable_shortcut_recorder(
             hotkey_signal,
             row_recording,
             hotkey_error,
             move |new_shortcut| {
                 on_update_entry_hotkey(id_for_update.get_untracked(), new_shortcut);
             },
-        ))
-        .child(when(
-            move || entry_bindings.with(|map| map.hotkey_of(&id_for_has_hotkey).is_some()),
             move || {
-                let clear_id = id_for_clear.clone();
-                button()
-                    .accessibility_label("清除快捷键")
-                    .size(px(28.0))
-                    .rounded(px(6.0))
-                    .items_center()
-                    .justify_center()
-                    .hover(|s| s.bg(move || theme().destructive.opacity(0.15)))
-                    .on_press(move || {
-                        hotkey_error.set(None);
-                        on_clear_entry_hotkey(clear_id.clone());
-                    })
-                    .child(trash_icon())
+                on_clear_entry_hotkey(id_for_clear.get_untracked());
             },
         ));
 

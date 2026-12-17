@@ -19,7 +19,7 @@ pub use icons::{
 };
 pub use list_item::app_row;
 pub use segmented::segmented_control;
-pub use shortcut::{reset_shortcut_button, shortcut_recorder};
+pub use shortcut::{clearable_shortcut_recorder, reset_shortcut_button, shortcut_recorder};
 pub use slider::setting_slider;
 pub use status_bar::status_bar;
 pub use switch::setting_switch;
