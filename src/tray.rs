@@ -9,8 +9,11 @@ const TRAY_SVG: &str = include_str!("../assets/tray-icon.svg");
 const TRAY_SVG: &str = include_str!("../assets/logo.svg");
 
 /// Registers the application's system tray icon and menu actions.
-pub fn setup_tray<F1, F2>(on_toggle_launcher: F1, on_translate: F2, launcher_shortcut: &str)
-where
+pub fn setup_tray<F1, F2>(
+    on_toggle_launcher: F1,
+    on_open_settings: F2,
+    launcher_shortcut: &str,
+) where
     F1: Fn() + Copy + 'static,
     F2: Fn() + Copy + 'static,
 {
@@ -23,9 +26,7 @@ where
                 MenuItem::new("Toggle Launcher")
                     .shortcut(launcher_shortcut)
                     .on_select(on_toggle_launcher),
-                MenuItem::new("Translate")
-                    .shortcut("ctrl+shift+t")
-                    .on_select(on_translate),
+                MenuItem::new("Settings").on_select(on_open_settings),
                 MenuItem::separator(),
                 MenuItem::new("Quit").on_select(quit),
             ]),

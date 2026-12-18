@@ -5,6 +5,7 @@ pub mod apps;
 pub mod autostart;
 pub mod bindings;
 pub mod commands;
+pub mod extensions;
 pub mod launcher;
 pub mod quick_entries;
 pub mod settings;

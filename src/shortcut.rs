@@ -10,18 +10,22 @@ use nsh_core::storage::Storage;
 
 /// 主窗口全局快捷键默认值。
 pub const DEFAULT_LAUNCHER_SHORTCUT: &str = "alt+space";
-/// 翻译扩展默认全局快捷键。
-pub const DEFAULT_TRANSLATE_SHORTCUT: &str = "ctrl+shift+t";
 
 const STORAGE_KEY_LAUNCHER_SHORTCUT: &str = "launcher_shortcut";
 const STORAGE_KEY_DEFAULTS_SEEDED: &str = "entry_bindings_seeded";
 
-/// 若首次运行尚未初始化默认条目快捷键，则预置翻译扩展的默认快捷键。
-pub fn ensure_default_entry_bindings() -> crate::bindings::EntryBindings {
+/// 若首次运行尚未初始化默认条目快捷键，则预置扩展或核心条目的默认快捷键。
+pub fn ensure_default_entry_bindings(defaults: &[(String, &str)]) -> crate::bindings::EntryBindings {
     let mut bindings = crate::bindings::load_bindings();
     if Storage::get_item(STORAGE_KEY_DEFAULTS_SEEDED).is_none() {
-        if bindings.hotkey_of("ext:translate").is_none() {
-            bindings.set_hotkey("ext:translate", Some(DEFAULT_TRANSLATE_SHORTCUT.to_owned()));
+        let mut changed = false;
+        for (entry_id, hotkey) in defaults {
+            if bindings.hotkey_of(entry_id).is_none() {
+                bindings.set_hotkey(entry_id, Some((*hotkey).to_owned()));
+                changed = true;
+            }
+        }
+        if changed {
             crate::bindings::save_bindings(&bindings);
         }
         let _ = Storage::set_item(STORAGE_KEY_DEFAULTS_SEEDED, "1");

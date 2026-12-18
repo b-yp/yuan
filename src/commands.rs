@@ -11,6 +11,7 @@ use nsh_core::prelude::*;
 
 use crate::apps::{self, AppEntry, EntryKind};
 use crate::bindings::{command_entry_id, extension_entry_id, quick_entry_id};
+use crate::extensions::ExtensionHost;
 use crate::quick_entries::{self, QuickEntry};
 
 /// 通用指令或扩展入口的描述符。
@@ -20,8 +21,11 @@ pub struct CommandDescriptor {
     pub name: String,
     pub subtitle: String,
     pub keywords: Vec<String>,
+    pub prefixes: Vec<String>,
+    pub action_hint: String,
     pub kind: EntryKind,
     handler: Rc<dyn Fn(Option<String>)>,
+    toggle_handler: Option<Rc<dyn Fn()>>,
 }
 
 /// 统一管理所有扩展与可注册指令的注册表。
@@ -54,14 +58,44 @@ impl CommandRegistry {
     ) where
         F: Fn(Option<String>) + 'static,
     {
+        self.register_extension_with_options(
+            raw_id,
+            name,
+            subtitle,
+            keywords,
+            Vec::new(),
+            "执行",
+            handler,
+            None,
+        );
+    }
+
+    /// 注册一个带命令前缀、状态栏提示与切换回调的扩展启动项（`EntryKind::Extension`）。
+    #[allow(clippy::too_many_arguments)]
+    pub fn register_extension_with_options<F>(
+        &mut self,
+        raw_id: &str,
+        name: impl Into<String>,
+        subtitle: impl Into<String>,
+        keywords: Vec<String>,
+        prefixes: Vec<String>,
+        action_hint: impl Into<String>,
+        handler: F,
+        toggle_handler: Option<Rc<dyn Fn()>>,
+    ) where
+        F: Fn(Option<String>) + 'static,
+    {
         let id = extension_entry_id(raw_id);
         self.insert(CommandDescriptor {
             id,
             name: name.into(),
             subtitle: subtitle.into(),
             keywords,
+            prefixes,
+            action_hint: action_hint.into(),
             kind: EntryKind::Extension,
             handler: Rc::new(handler),
+            toggle_handler,
         });
     }
 
@@ -82,8 +116,11 @@ impl CommandRegistry {
             name: name.into(),
             subtitle: subtitle.into(),
             keywords,
+            prefixes: Vec::new(),
+            action_hint: "执行".to_owned(),
             kind: EntryKind::Command,
             handler: Rc::new(handler),
+            toggle_handler: None,
         });
     }
 
@@ -113,6 +150,40 @@ impl CommandRegistry {
         true
     }
 
+    /// 切换指定 `EntryId` 对应的扩展或指令（用于全局快捷键直达）。若无专属切换回调则回退为 `execute(id, None)`。
+    pub fn toggle(&self, id: &str) -> bool {
+        let Some(descriptor) = self.items.get(id) else {
+            return false;
+        };
+        if let Some(toggle) = &descriptor.toggle_handler {
+            toggle();
+        } else {
+            (descriptor.handler)(None);
+        }
+        true
+    }
+
+    /// 按搜索框输入匹配命令前缀（`<prefix>` 或 `<prefix> <arg>`），返回命中的描述符与可选参数。
+    pub fn match_command_prefix<'a>(
+        &'a self,
+        input: &str,
+    ) -> Option<(&'a CommandDescriptor, Option<String>)> {
+        let trimmed = input.trim();
+        if trimmed.is_empty() {
+            return None;
+        }
+        let (cmd, arg) = trimmed
+            .split_once(char::is_whitespace)
+            .map_or((trimmed, None), |(c, a)| (c, Some(a.to_owned())));
+        self.iter()
+            .find(|desc| {
+                desc.prefixes
+                    .iter()
+                    .any(|prefix| prefix.eq_ignore_ascii_case(cmd))
+            })
+            .map(|desc| (desc, arg))
+    }
+
     /// 将所有已注册的扩展与指令投影为启动器统一条目列表。
     pub fn to_root_entries(&self) -> Vec<AppEntry> {
         self.iter()
@@ -130,29 +201,17 @@ impl CommandRegistry {
 }
 
 /// 注册内置扩展与核心指令，返回构建好的 `CommandRegistry`。
-pub fn build_builtin_registry<F1, F2, F3>(
-    on_translate: F1,
-    on_open_settings: F2,
-    on_rescan_apps: F3,
+pub fn build_builtin_registry<F1, F2>(
+    extensions: &ExtensionHost,
+    on_open_settings: F1,
+    on_rescan_apps: F2,
 ) -> CommandRegistry
 where
-    F1: Fn(Option<String>) + 'static,
+    F1: Fn() + 'static,
     F2: Fn() + 'static,
-    F3: Fn() + 'static,
 {
     let mut registry = CommandRegistry::new();
-    registry.register_extension(
-        "translate",
-        "Translate",
-        "扩展 · 搜狗翻译",
-        vec![
-            "fanyi".to_owned(),
-            "翻译".to_owned(),
-            "sogou".to_owned(),
-            "translate".to_owned(),
-        ],
-        on_translate,
-    );
+    extensions.register_into(&mut registry);
     registry.register_command(
         "open_settings",
         "打开设置",
@@ -198,7 +257,7 @@ pub fn trigger_entry_by_id(
     quick_entries: Signal<Vec<QuickEntry>>,
     all_apps: Signal<Vec<AppEntry>>,
 ) -> bool {
-    if command_registry.with_untracked(|reg| reg.execute(entry_id, None)) {
+    if command_registry.with_untracked(|reg| reg.toggle(entry_id)) {
         return true;
     }
     if let Some(entry) = quick_entries.with_untracked(|list| {

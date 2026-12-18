@@ -10,6 +10,7 @@ use nsh_core::prelude::*;
 
 use crate::apps::{self, AppEntry};
 use crate::bindings::EntryBindings;
+use crate::commands::CommandRegistry;
 use crate::quick_entries::{self, QuickEntry};
 use crate::ui::{app_row, logo_button, search_icon, status_bar};
 
@@ -54,25 +55,24 @@ pub fn load_apps_async(all_apps: Signal<Vec<AppEntry>>, loading: Signal<bool>) {
 }
 
 /// Launcher popup window wrapping [`launcher_panel`].
-pub fn launcher_window<F1, F2, F3, F4>(
+pub fn launcher_window<F1, F2, F3>(
     open: Signal<bool>,
     all_apps: Signal<Vec<AppEntry>>,
     quick_entries: Signal<Vec<QuickEntry>>,
     command_entries: Signal<Vec<AppEntry>>,
+    command_registry: Signal<CommandRegistry>,
     bindings: Signal<EntryBindings>,
     loading: Signal<bool>,
     query: Signal<String>,
     window_opacity: Signal<f32>,
     on_close: F1,
-    on_translate: F2,
-    on_launch: F3,
-    on_open_settings: F4,
+    on_launch: F2,
+    on_open_settings: F3,
 ) -> impl IntoElement
 where
     F1: Fn() + Copy + 'static,
-    F2: Fn(Option<String>) + Copy + 'static,
-    F3: Fn(&AppEntry) + Copy + 'static,
-    F4: Fn() + Copy + 'static,
+    F2: Fn(&AppEntry) + Copy + 'static,
+    F3: Fn() + Copy + 'static,
 {
     let mut attrs = WindowAttributes::default();
     attrs.transparent = Some(true);
@@ -91,12 +91,12 @@ where
                 all_apps,
                 quick_entries,
                 command_entries,
+                command_registry,
                 bindings,
                 loading,
                 query,
                 window_opacity,
                 on_close,
-                on_translate,
                 on_launch,
                 on_open_settings,
             )
@@ -104,24 +104,23 @@ where
 }
 
 /// Launcher panel: search input + virtualized filtered application & quick entry list.
-pub fn launcher_panel<F1, F2, F3, F4>(
+pub fn launcher_panel<F1, F2, F3>(
     all_apps: Signal<Vec<AppEntry>>,
     quick_entries: Signal<Vec<QuickEntry>>,
     command_entries: Signal<Vec<AppEntry>>,
+    command_registry: Signal<CommandRegistry>,
     bindings: Signal<EntryBindings>,
     loading: Signal<bool>,
     query: Signal<String>,
     window_opacity: Signal<f32>,
     on_close: F1,
-    on_translate: F2,
-    on_launch: F3,
-    on_open_settings: F4,
+    on_launch: F2,
+    on_open_settings: F3,
 ) -> impl IntoElement
 where
     F1: Fn() + Copy + 'static,
-    F2: Fn(Option<String>) + Copy + 'static,
-    F3: Fn(&AppEntry) + Copy + 'static,
-    F4: Fn() + Copy + 'static,
+    F2: Fn(&AppEntry) + Copy + 'static,
+    F3: Fn() + Copy + 'static,
 {
     let selected_index = signal(0usize);
     let composing = signal(false);
@@ -161,13 +160,15 @@ where
     on_key_with("up", nav_options, move |_| move_selection(-1));
 
     let submit_current = move |value: &str| {
-        let trimmed = value.trim();
-        let (cmd, arg) = trimmed
-            .split_once(char::is_whitespace)
-            .map_or((trimmed, None), |(c, a)| (c, Some(a.to_owned())));
-        if cmd.eq_ignore_ascii_case("translate") {
-            on_translate(arg);
-            return;
+        let matched = command_registry.with_untracked(|reg| {
+            reg.match_command_prefix(value)
+                .map(|(desc, arg)| (desc.id.clone(), arg))
+        });
+        if let Some((entry_id, arg)) = matched {
+            if command_registry.with_untracked(|reg| reg.execute(&entry_id, arg)) {
+                on_close();
+                return;
+            }
         }
 
         let target_app = filtered_apps.with(|items| {
@@ -225,11 +226,6 @@ where
         .on_key_down(move |event: &nsh_core::KeyEvent| {
             if event.key == "Escape" {
                 on_close();
-            } else if event.modifiers.ctrl
-                && event.modifiers.shift
-                && event.key.eq_ignore_ascii_case("t")
-            {
-                on_translate(None);
             }
         })
         .child(
@@ -339,18 +335,13 @@ where
                 }
             },
             move || {
-                let is_translate = query.with(|q| {
-                    let trimmed = q.trim();
-                    let cmd = trimmed
-                        .split_once(char::is_whitespace)
-                        .map_or(trimmed, |(c, _)| c);
-                    cmd.eq_ignore_ascii_case("translate")
+                let hint = query.with(|q| {
+                    command_registry.with_untracked(|reg| {
+                        reg.match_command_prefix(q)
+                            .map(|(desc, _)| SharedString::from(desc.action_hint.clone()))
+                    })
                 });
-                if is_translate {
-                    SharedString::from("翻译")
-                } else {
-                    SharedString::from("打开")
-                }
+                hint.unwrap_or_else(|| SharedString::from("打开"))
             },
         ))
 }

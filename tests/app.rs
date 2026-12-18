@@ -1,4 +1,5 @@
 use nsh_app_yuan::apps::{AppEntry, EntryKind};
+use nsh_app_yuan::commands::CommandRegistry;
 use nsh_app_yuan::quick_entries::QuickEntry;
 use nsh_app_yuan::settings::GeneralSettingsState;
 use nsh_app_yuan::{launcher_panel, settings_panel};
@@ -40,6 +41,18 @@ fn TestLauncher() -> impl IntoElement {
     ]);
     let quick_entries = signal(Vec::<QuickEntry>::new());
     let command_entries = signal(Vec::<AppEntry>::new());
+    let mut registry = CommandRegistry::new();
+    registry.register_extension_with_options(
+        "translate",
+        "Translate",
+        "扩展 · 搜狗翻译",
+        vec!["fanyi".to_owned(), "翻译".to_owned()],
+        vec!["translate".to_owned()],
+        "翻译",
+        |_| {},
+        None,
+    );
+    let command_registry = signal(registry);
     let entry_bindings = signal(nsh_app_yuan::bindings::EntryBindings::default());
     let loading = signal(false);
     let query = signal(String::new());
@@ -53,12 +66,12 @@ fn TestLauncher() -> impl IntoElement {
             apps,
             quick_entries,
             command_entries,
+            command_registry,
             entry_bindings,
             loading,
             query,
             launcher_panel_opacity,
             || {},
-            |_| {},
             move |app| launched.set(app.name.clone()),
             move || settings_opened.set(true),
         )),

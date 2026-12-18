@@ -5,9 +5,8 @@ use nsh_core::element::desktop::{WindowRef, main_window, register_global_shortcu
 use nsh_core::prelude::*;
 
 use crate::apps::AppEntry;
-use crate::{
-    autostart, commands, launcher, quick_entries, settings, shortcut, theme, translate, tray,
-};
+use crate::extensions::ExtensionHost;
+use crate::{autostart, commands, launcher, quick_entries, settings, shortcut, theme, tray};
 
 /// 应用根组件。
 #[component]
@@ -18,7 +17,6 @@ pub fn App() -> impl IntoElement {
     let app_owner = Owner::current();
 
     let open = signal(true);
-    let translate_open = signal(false);
     let settings_open = signal(false);
     let settings_win = signal(None::<WindowRef>);
     let initial_appearance = theme::load_appearance();
@@ -31,9 +29,11 @@ pub fn App() -> impl IntoElement {
     let autostart_busy = signal(false);
     let autostart_error = signal(None::<String>);
     let quick_entries = signal(quick_entries::load_quick_entries());
-    let entry_bindings = signal(shortcut::ensure_default_entry_bindings());
+    let extensions = ExtensionHost::builtin();
+    let entry_bindings = signal(shortcut::ensure_default_entry_bindings(
+        &extensions.default_hotkeys(),
+    ));
     let entry_hotkey_error = signal(None::<String>);
-    let translate_url = signal("https://fanyi.sogou.com/".to_owned());
     let query = signal(String::new());
     let all_apps = signal(Vec::<AppEntry>::new());
     let loading = signal(true);
@@ -41,19 +41,9 @@ pub fn App() -> impl IntoElement {
     launcher::load_apps_async(all_apps, loading);
     autostart::refresh_launch_at_login(app_owner, autostart_enabled);
 
-    let open_translate_with = move |keyword: Option<String>| {
+    let close_launcher = move || {
         open.set(false);
         query.set(String::new());
-        if let Some(text_value) = keyword.filter(|s| !s.trim().is_empty()) {
-            translate_url.set(translate::build_translate_url(&text_value));
-            translate_open.set(true);
-            return;
-        }
-        spawn(async move {
-            let clip = clipboard_text().await;
-            translate_url.set(translate::build_translate_url(&clip));
-            translate_open.set(true);
-        });
     };
 
     let open_settings = move || {
@@ -76,7 +66,7 @@ pub fn App() -> impl IntoElement {
     };
 
     let command_registry = signal(commands::build_builtin_registry(
-        open_translate_with,
+        &extensions,
         open_settings,
         move || {
             loading.set(true);
@@ -101,28 +91,16 @@ pub fn App() -> impl IntoElement {
 
     let launch_selected = move |app: &AppEntry| {
         commands::launch_entry(app, command_registry);
-        open.set(false);
-        query.set(String::new());
+        close_launcher();
     };
 
     let trigger_entry_by_id = move |entry_id: &str| {
-        if entry_id == "ext:translate" {
-            open.set(false);
-            if translate_open.get_untracked() {
-                translate_open.set(false);
-            } else {
-                open_translate_with(None);
-            }
-            return;
-        }
         if commands::trigger_entry_by_id(entry_id, command_registry, quick_entries, all_apps) {
-            open.set(false);
-            query.set(String::new());
+            close_launcher();
         }
     };
 
     let toggle_launcher = move || open.update(|visible| *visible = !*visible);
-    let run_translate = move || open_translate_with(None);
 
     let initial_shortcut = launcher_shortcut.get_untracked();
     drop(register_global_shortcut(&initial_shortcut, toggle_launcher));
@@ -150,7 +128,7 @@ pub fn App() -> impl IntoElement {
             new_shortcut,
             resolve_entry_name,
             toggle_launcher,
-            move |active| tray::setup_tray(toggle_launcher, run_translate, active),
+            move |active| tray::setup_tray(toggle_launcher, open_settings, active),
         );
     };
     let on_toggle_autostart = move |next: bool| {
@@ -178,25 +156,24 @@ pub fn App() -> impl IntoElement {
         shortcut::clear_entry_hotkey(entry_bindings, &entry_id);
     };
 
-    tray::setup_tray(toggle_launcher, run_translate, &initial_shortcut);
+    tray::setup_tray(toggle_launcher, open_settings, &initial_shortcut);
 
-    view().children([
+    let mut windows = vec![
         launcher::launcher_window(
             open,
             all_apps,
             quick_entries,
             command_entries,
+            command_registry,
             entry_bindings,
             loading,
             query,
             window_opacity,
-            move || open.set(false),
-            open_translate_with,
+            close_launcher,
             launch_selected,
             open_settings,
         )
         .into_element(),
-        translate::translate_window(translate_open, translate_url).into_element(),
         settings::settings_window(
             settings_open,
             settings_win,
@@ -210,5 +187,8 @@ pub fn App() -> impl IntoElement {
             on_clear_entry_hotkey,
         )
         .into_element(),
-    ])
+    ];
+    windows.extend(extensions.render_windows());
+
+    view().children(windows)
 }
