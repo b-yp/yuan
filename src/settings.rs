@@ -9,6 +9,7 @@ use nsh_core::prelude::*;
 
 use crate::apps::{self, AppEntry, EntryKind};
 use crate::bindings::{self, EntryBindings};
+use crate::extensions::ExtensionHost;
 use crate::quick_entries::{self, AddResult, QuickEntry, QuickEntryKind};
 use crate::shortcut::DEFAULT_LAUNCHER_SHORTCUT;
 use crate::theme::{MAX_WINDOW_OPACITY, MIN_WINDOW_OPACITY};
@@ -44,10 +45,11 @@ pub enum SettingsTab {
     QuickEntries,
     Shortcuts,
     About,
+    Extension(&'static str),
 }
 
 impl SettingsTab {
-    /// 侧边栏展示的全部设置分类。
+    /// 侧边栏展示的全部核心设置分类。
     pub const ALL: &'static [SettingsTab] = &[
         SettingsTab::General,
         SettingsTab::QuickEntries,
@@ -55,32 +57,39 @@ impl SettingsTab {
         SettingsTab::About,
     ];
 
-    /// 返回分类显示名称。
-    pub const fn label(self) -> &'static str {
+    /// 返回分类显示名称（扩展分类优先使用扩展自身名称）。
+    pub fn label(self, extensions: &ExtensionHost) -> &'static str {
         match self {
             SettingsTab::General => "通用",
             SettingsTab::QuickEntries => "快捷入口",
             SettingsTab::Shortcuts => "快捷键",
             SettingsTab::About => "关于",
+            SettingsTab::Extension(id) => extensions
+                .find(id)
+                .map(|ext| ext.name())
+                .unwrap_or("扩展"),
         }
     }
 
-    /// 返回分类对应的导航图标。
+    /// 返回分类对应的导航图标（仅核心分类使用）。
     fn icon(self) -> impl IntoElement {
         match self {
-            SettingsTab::General => general_icon(),
-            SettingsTab::QuickEntries => quick_entry_icon(),
-            SettingsTab::Shortcuts => keyboard_icon(),
-            SettingsTab::About => about_icon(),
+            SettingsTab::General => general_icon().into_element(),
+            SettingsTab::QuickEntries => quick_entry_icon().into_element(),
+            SettingsTab::Shortcuts => keyboard_icon().into_element(),
+            SettingsTab::About => about_icon().into_element(),
+            SettingsTab::Extension(_) => extension_icon(16.0).into_element(),
         }
     }
 }
 
 /// 构建独立设置窗口。
+#[allow(clippy::too_many_arguments)]
 pub fn settings_window<F1, F2, F3, F4, F5, F6, F7>(
     open: Signal<bool>,
     window_ref: Signal<Option<WindowRef>>,
     state: GeneralSettingsState,
+    extensions: ExtensionHost,
     on_change_appearance: F1,
     on_change_opacity: F2,
     on_commit_opacity: F3,
@@ -126,6 +135,7 @@ where
             win.focus();
             settings_panel(
                 state,
+                extensions.clone(),
                 on_change_appearance,
                 on_change_opacity,
                 on_commit_opacity,
@@ -139,8 +149,10 @@ where
 }
 
 /// 设置面板主布局：左侧导航栏 + 右侧内容区。
+#[allow(clippy::too_many_arguments)]
 pub fn settings_panel<F1, F2, F3, F4, F5, F6, F7, F8>(
     state: GeneralSettingsState,
+    extensions: ExtensionHost,
     on_change_appearance: F1,
     on_change_opacity: F2,
     on_commit_opacity: F3,
@@ -162,8 +174,69 @@ where
 {
     let active_tab = signal(SettingsTab::General);
     let recording_shortcut = signal(false);
+    let settings_extensions = extensions.settings_extensions();
+    let has_extensions = !settings_extensions.is_empty();
 
-    // 左侧导航栏
+    // 左侧导航栏（核心设置 + 分割线 + 扩展专属设置）
+    let core_nav = view()
+        .flex_col()
+        .gap_1()
+        .children(SettingsTab::ALL.iter().copied().map(move |tab| {
+            let tab_label = match tab {
+                SettingsTab::General => "通用",
+                SettingsTab::QuickEntries => "快捷入口",
+                SettingsTab::Shortcuts => "快捷键",
+                SettingsTab::About => "关于",
+                SettingsTab::Extension(_) => "扩展",
+            };
+            sidebar_nav_item(
+                tab_label,
+                tab.icon(),
+                move || active_tab.get() == tab,
+                move || {
+                    recording_shortcut.set(false);
+                    active_tab.set(tab);
+                },
+            )
+        }));
+
+    let mut sidebar_body = view().flex_1().min_h(px(0.0)).p_2().flex_col().child(core_nav);
+    if has_extensions {
+        let ext_nav = scroll().flex_1().min_h(px(0.0)).child(
+            view()
+                .flex_col()
+                .gap_1()
+                .children(settings_extensions.iter().map(move |ext| {
+                    let ext_id = ext.id();
+                    let ext_name = ext.name();
+                    let tab = SettingsTab::Extension(ext_id);
+                    sidebar_nav_item(
+                        ext_name,
+                        ext.settings_icon(),
+                        move || active_tab.get() == tab,
+                        move || {
+                            recording_shortcut.set(false);
+                            active_tab.set(tab);
+                        },
+                    )
+                })),
+        );
+        sidebar_body = sidebar_body
+            .child(view().my_2().mx_1().h(px(1.0)).bg(move || theme().border))
+            .child(
+                view()
+                    .px_2p5()
+                    .pb_1()
+                    .child(
+                        text("扩展")
+                            .text_xs()
+                            .font_weight(FontWeight::MEDIUM)
+                            .text_color(move || theme().muted_foreground),
+                    ),
+            )
+            .child(ext_nav);
+    }
+
     let sidebar = view()
         .w(px(200.0))
         .h_full()
@@ -186,24 +259,10 @@ where
                         .text_color(move || theme().foreground),
                 ),
         )
-        .child(
-            view()
-                .flex_1()
-                .p_2()
-                .flex_col()
-                .gap_1()
-                .children(SettingsTab::ALL.iter().copied().map(move |tab| {
-                    sidebar_nav_item(
-                        tab.label(),
-                        tab.icon(),
-                        move || active_tab.get() == tab,
-                        move || {
-                            recording_shortcut.set(false);
-                            active_tab.set(tab);
-                        },
-                    )
-                })),
-        );
+        .child(sidebar_body);
+
+    let extensions_for_title = extensions.clone();
+    let extensions_for_body = extensions.clone();
 
     // 右侧内容区
     let detail_pane = view()
@@ -222,7 +281,7 @@ where
                 .border_b_1()
                 .border_color(move || theme().border)
                 .child(
-                    text(move || SharedString::from(active_tab.get().label()))
+                    text(move || SharedString::from(active_tab.get().label(&extensions_for_title)))
                         .text_base()
                         .font_weight(FontWeight::SEMIBOLD)
                         .text_color(move || theme().foreground),
@@ -231,6 +290,7 @@ where
         .child(when(
             move || active_tab.get() != SettingsTab::Shortcuts,
             move || {
+                let ext_host = extensions_for_body.clone();
                 scroll().flex_1().w_full().child(
                     view()
                         .w_full()
@@ -257,6 +317,19 @@ where
                         .child(when(
                             move || active_tab.get() == SettingsTab::About,
                             about_page,
+                        ))
+                        .child(when(
+                            move || matches!(active_tab.get(), SettingsTab::Extension(_)),
+                            move || {
+                                let ext_id = match active_tab.get() {
+                                    SettingsTab::Extension(id) => id,
+                                    _ => "",
+                                };
+                                ext_host
+                                    .find(ext_id)
+                                    .and_then(|ext| ext.render_settings())
+                                    .unwrap_or_else(|| view().into_element())
+                            },
                         )),
                 )
             },

@@ -1,5 +1,6 @@
 use nsh_app_yuan::apps::{AppEntry, EntryKind};
 use nsh_app_yuan::commands::CommandRegistry;
+use nsh_app_yuan::extensions::ExtensionHost;
 use nsh_app_yuan::quick_entries::QuickEntry;
 use nsh_app_yuan::settings::GeneralSettingsState;
 use nsh_app_yuan::{launcher_panel, settings_panel};
@@ -163,6 +164,7 @@ fn TestSettings() -> impl IntoElement {
         .flex_1()
         .child(settings_panel(
             state,
+            ExtensionHost::builtin(),
             move |next| appearance.set(next),
             move |next| window_opacity.set(next),
             move |next| window_opacity.set(next),
@@ -226,6 +228,14 @@ fn renders_settings_panel_general_and_about_pages() -> Result<(), String> {
     app.wait_for("GitHub 仓库")?;
     app.wait_for("github.com/b-yp/yuan")?;
 
+    // 切换到侧边栏扩展分区中的「Translate」独立设置页
+    app.press("label:Translate")?;
+    app.wait_for("翻译偏好")?;
+    app.wait_for("翻译引擎")?;
+    app.wait_for("自动读取剪贴板")?;
+    app.wait_for("扩展信息")?;
+    app.wait_for("text:ext:translate")?;
+
     Ok(())
 }
 
@@ -251,6 +261,7 @@ fn TestCustomShortcutSettings() -> impl IntoElement {
         .flex_1()
         .child(settings_panel(
             state,
+            ExtensionHost::default(),
             |_| {},
             |_| {},
             |_| {},

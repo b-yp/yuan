@@ -12,6 +12,7 @@ use nsh_core::prelude::*;
 use crate::bindings::extension_entry_id;
 use crate::commands::CommandRegistry;
 use crate::translate::TranslateExtension;
+use crate::ui::extension_icon;
 
 /// 标准内置扩展抽象。
 pub trait Extension {
@@ -54,6 +55,21 @@ pub trait Extension {
 
     /// 可选的独立窗口或全局 UI 挂载点。
     fn render_window(&self) -> Option<AnyElement> {
+        None
+    }
+
+    /// 声明该扩展是否提供独立设置页面。
+    fn has_settings(&self) -> bool {
+        false
+    }
+
+    /// 设置侧边栏中展示的扩展图标（默认使用通用扩展图标）。
+    fn settings_icon(&self) -> AnyElement {
+        extension_icon(16.0).into_element()
+    }
+
+    /// 可选的独立设置页面（展示在设置窗口侧边栏的扩展分区中）。
+    fn render_settings(&self) -> Option<AnyElement> {
         None
     }
 }
@@ -114,6 +130,20 @@ impl ExtensionHost {
         self.items
             .iter()
             .filter_map(|ext| ext.render_window())
+            .collect()
+    }
+
+    /// 判断指定扩展是否提供了独立设置页。
+    pub fn find(&self, id: &str) -> Option<Rc<dyn Extension>> {
+        self.items.iter().find(|ext| ext.id() == id).cloned()
+    }
+
+    /// 返回所有提供独立设置页的扩展列表。
+    pub fn settings_extensions(&self) -> Vec<Rc<dyn Extension>> {
+        self.items
+            .iter()
+            .filter(|ext| ext.has_settings())
+            .cloned()
             .collect()
     }
 }

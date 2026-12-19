@@ -178,6 +178,7 @@ pub fn App() -> impl IntoElement {
             settings_open,
             settings_win,
             settings_state,
+            extensions.clone(),
             on_change_appearance,
             on_change_opacity,
             on_commit_opacity,

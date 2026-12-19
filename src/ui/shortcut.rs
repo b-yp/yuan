@@ -1,5 +1,7 @@
 //! 快捷键录制器与重置按钮组件，基于 `nsh_base::button` 与主题 Token 构建。
 
+use std::rc::Rc;
+
 use nsh_base::{button, theme};
 use nsh_core::element::desktop::current_window;
 use nsh_core::prelude::*;
@@ -15,7 +17,7 @@ pub fn shortcut_recorder<F>(
     on_change: F,
 ) -> impl IntoElement
 where
-    F: Fn(String) + Copy + 'static,
+    F: Fn(String) + 'static,
 {
     shortcut_recorder_inner(shortcut, recording, error_message, on_change, None::<fn()>)
 }
@@ -29,8 +31,8 @@ pub fn clearable_shortcut_recorder<F1, F2>(
     on_clear: F2,
 ) -> impl IntoElement
 where
-    F1: Fn(String) + Copy + 'static,
-    F2: Fn() + Copy + 'static,
+    F1: Fn(String) + 'static,
+    F2: Fn() + 'static,
 {
     shortcut_recorder_inner(shortcut, recording, error_message, on_change, Some(on_clear))
 }
@@ -43,8 +45,8 @@ fn shortcut_recorder_inner<F1, F2>(
     on_clear: Option<F2>,
 ) -> impl IntoElement
 where
-    F1: Fn(String) + Copy + 'static,
-    F2: Fn() + Copy + 'static,
+    F1: Fn(String) + 'static,
+    F2: Fn() + 'static,
 {
     let wrap_ref = element_ref();
     let held_preview = signal(None::<String>);
@@ -139,9 +141,11 @@ where
         .child(trigger_button);
 
     if let Some(clear_cb) = on_clear {
+        let clear_rc = Rc::new(clear_cb);
         container = container.child(when(
             move || !recording.get() && !shortcut.get().trim().is_empty(),
             move || {
+                let clear_for_press = Rc::clone(&clear_rc);
                 button()
                     .accessibility_label("清除快捷键")
                     .flex_shrink_0()
@@ -155,7 +159,7 @@ where
                     .active(|s| s.opacity(0.8))
                     .on_press(move || {
                         error_message.set(None);
-                        clear_cb();
+                        clear_for_press();
                     })
                     .child(
                         text("×")
