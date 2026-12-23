@@ -4,8 +4,8 @@ use std::fmt::Write;
 use std::time::Duration;
 
 use nsh_base::theme;
-use nsh_core::desktop::{WindowKind, WindowPosition};
-use nsh_core::element::desktop::{current_window, window as app_window};
+use nsh_core::desktop::{WindowAttributes, WindowKind, WindowPosition};
+use nsh_core::element::desktop::{WindowRef, current_window, window as app_window};
 use nsh_core::element::web_view;
 use nsh_core::prelude::*;
 use nsh_core::storage::Storage;
@@ -18,20 +18,46 @@ use crate::ui::{
 const DEFAULT_TRANSLATE_SHORTCUT: &str = "ctrl+shift+t";
 const STORAGE_KEY_ENGINE: &str = "ext_translate_engine";
 const STORAGE_KEY_AUTO_CLIPBOARD: &str = "ext_translate_auto_clipboard";
+const STORAGE_KEY_CLOSE_MODE: &str = "ext_translate_close_mode";
+
+/// 翻译窗口关闭行为。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TranslateCloseMode {
+    /// 隐藏到后台并保留 WebView 实例，下次唤起秒开。
+    Hide,
+    /// 完全销毁窗口，释放 WebView 内存。
+    Close,
+}
+
+impl TranslateCloseMode {
+    fn from_storage(raw: Option<&str>) -> Self {
+        match raw {
+            Some("close") => Self::Close,
+            _ => Self::Hide,
+        }
+    }
+
+    const fn storage_value(self) -> &'static str {
+        match self {
+            Self::Hide => "hide",
+            Self::Close => "close",
+        }
+    }
+}
 
 /// 支持的内置翻译引擎。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TranslateEngine {
     Sogou,
     Google,
-    DeepL,
+    Baidu,
 }
 
 impl TranslateEngine {
     fn from_storage(raw: Option<&str>) -> Self {
         match raw {
             Some("google") => Self::Google,
-            Some("deepl") => Self::DeepL,
+            Some("baidu") => Self::Baidu,
             _ => Self::Sogou,
         }
     }
@@ -40,7 +66,7 @@ impl TranslateEngine {
         match self {
             Self::Sogou => "sogou",
             Self::Google => "google",
-            Self::DeepL => "deepl",
+            Self::Baidu => "baidu",
         }
     }
 
@@ -49,7 +75,7 @@ impl TranslateEngine {
         match self {
             Self::Sogou => "搜狗翻译",
             Self::Google => "Google 翻译",
-            Self::DeepL => "DeepL 翻译",
+            Self::Baidu => "百度翻译",
         }
     }
 }
@@ -70,13 +96,66 @@ fn save_auto_clipboard(enabled: bool) {
     let _ = Storage::set_item(STORAGE_KEY_AUTO_CLIPBOARD, if enabled { "1" } else { "0" });
 }
 
+fn load_close_mode() -> TranslateCloseMode {
+    TranslateCloseMode::from_storage(Storage::get_item(STORAGE_KEY_CLOSE_MODE).as_deref())
+}
+
+fn save_close_mode(mode: TranslateCloseMode) {
+    let _ = Storage::set_item(STORAGE_KEY_CLOSE_MODE, mode.storage_value());
+}
+
+fn show_translate_window(open: Signal<bool>, window_ref: Signal<Option<WindowRef>>) {
+    if open.get_untracked() {
+        let handled = window_ref.with_untracked(|win| {
+            let Some(win) = win else {
+                return false;
+            };
+            if win.state().is_some_and(|s| s.minimized) {
+                win.restore();
+            }
+            if !win.state().is_some_and(|s| s.visible) {
+                win.show();
+            }
+            win.focus();
+            true
+        });
+        if handled {
+            return;
+        }
+    }
+    open.set(true);
+}
+
+fn dismiss_translate_window(
+    open: Signal<bool>,
+    window_ref: Signal<Option<WindowRef>>,
+    close_mode: Signal<TranslateCloseMode>,
+) {
+    if close_mode.get_untracked() == TranslateCloseMode::Hide {
+        let hidden = window_ref.with_untracked(|win| {
+            if let Some(win) = win {
+                win.hide();
+                true
+            } else {
+                false
+            }
+        });
+        if hidden {
+            return;
+        }
+    }
+    open.set(false);
+}
+
 /// 翻译内置扩展，自行维护翻译窗口状态、配置持久化与独立设置页面。
 #[derive(Clone, Copy)]
 pub struct TranslateExtension {
     open: Signal<bool>,
+    window_ref: Signal<Option<WindowRef>>,
     url: Signal<String>,
     engine: Signal<TranslateEngine>,
     auto_read_clipboard: Signal<bool>,
+    close_mode: Signal<TranslateCloseMode>,
 }
 
 impl Default for TranslateExtension {
@@ -91,31 +170,38 @@ impl TranslateExtension {
         let engine = load_engine();
         Self {
             open: signal(false),
+            window_ref: signal(None),
             url: signal(build_translate_url_for(engine, "")),
             engine: signal(engine),
             auto_read_clipboard: signal(load_auto_clipboard()),
+            close_mode: signal(load_close_mode()),
         }
     }
 
     /// 打开翻译窗口；若未传入关键词且开启了剪贴板读取，则异步读取剪贴板文本。
     pub fn open_with(&self, keyword: Option<String>) {
         let open = self.open;
+        let window_ref = self.window_ref;
         let url = self.url;
         let engine = self.engine.get_untracked();
         if let Some(text_value) = keyword.filter(|s| !s.trim().is_empty()) {
             url.set(build_translate_url_for(engine, &text_value));
-            open.set(true);
+            show_translate_window(open, window_ref);
             return;
         }
         if !self.auto_read_clipboard.get_untracked() {
-            url.set(build_translate_url_for(engine, ""));
-            open.set(true);
+            if !open.get_untracked() {
+                url.set(build_translate_url_for(engine, ""));
+            }
+            show_translate_window(open, window_ref);
             return;
         }
         spawn(async move {
             let clip = clipboard_text().await;
-            url.set(build_translate_url_for(engine, &clip));
-            open.set(true);
+            if !clip.trim().is_empty() || !open.get_untracked() {
+                url.set(build_translate_url_for(engine, &clip));
+            }
+            show_translate_window(open, window_ref);
         });
     }
 }
@@ -160,14 +246,33 @@ impl Extension for TranslateExtension {
 
     fn toggle(&self) {
         if self.open.get_untracked() {
-            self.open.set(false);
+            let state = self
+                .window_ref
+                .with_untracked(|win| win.as_ref().and_then(|w| w.state()));
+            if let Some(state) = state {
+                if !state.visible {
+                    // 隐藏复用状态下再次按快捷键：等同重新唤起，按偏好读取剪贴板
+                    self.open_with(None);
+                } else if state.minimized || !state.focused {
+                    // 最小化或未聚焦：恢复并聚焦，保留当前翻译结果
+                    show_translate_window(self.open, self.window_ref);
+                } else {
+                    // 前台已聚焦：按偏好隐藏或关闭
+                    dismiss_translate_window(self.open, self.window_ref, self.close_mode);
+                }
+                return;
+            }
+            dismiss_translate_window(self.open, self.window_ref, self.close_mode);
         } else {
             self.open_with(None);
         }
     }
 
     fn render_window(&self) -> Option<AnyElement> {
-        Some(translate_window(self.open, self.url, self.engine).into_element())
+        Some(
+            translate_window(self.open, self.window_ref, self.url, self.engine, self.close_mode)
+                .into_element(),
+        )
     }
 
     fn has_settings(&self) -> bool {
@@ -177,12 +282,13 @@ impl Extension for TranslateExtension {
     fn render_settings(&self) -> Option<AnyElement> {
         let engine = self.engine;
         let auto_read_clipboard = self.auto_read_clipboard;
+        let close_mode = self.close_mode;
 
         let engine_control = segmented_control(
             [
                 ("搜狗", TranslateEngine::Sogou),
                 ("Google", TranslateEngine::Google),
-                ("DeepL", TranslateEngine::DeepL),
+                ("百度", TranslateEngine::Baidu),
             ],
             move || engine.get(),
             move |next| {
@@ -198,6 +304,18 @@ impl Extension for TranslateExtension {
             move |next| {
                 auto_read_clipboard.set(next);
                 save_auto_clipboard(next);
+            },
+        );
+
+        let close_mode_control = segmented_control(
+            [
+                ("隐藏复用", TranslateCloseMode::Hide),
+                ("完全关闭", TranslateCloseMode::Close),
+            ],
+            move || close_mode.get(),
+            move |next| {
+                close_mode.set(next);
+                save_close_mode(next);
             },
         );
 
@@ -222,6 +340,13 @@ impl Extension for TranslateExtension {
                             "自动读取剪贴板",
                             Some("通过快捷键或无参数打开时自动翻译剪贴板文本"),
                             clipboard_switch,
+                            true,
+                        )
+                        .into_element(),
+                        setting_row(
+                            "关闭窗口时",
+                            Some("隐藏复用可秒开不重载，完全关闭可释放 WebView 内存"),
+                            close_mode_control,
                             false,
                         )
                         .into_element(),
@@ -268,7 +393,7 @@ pub fn build_translate_url_for(engine: TranslateEngine, text_value: &str) -> Str
                 "https://fanyi.sogou.com/".to_owned()
             } else {
                 format!(
-                    "https://fanyi.sogou.com/text?keyword={}&transfrom=auto",
+                    "https://fanyi.sogou.com/text?keyword={}&transfrom=auto&transto=zh-CHS&model=general",
                     encode_uri_component(trimmed)
                 )
             }
@@ -283,12 +408,12 @@ pub fn build_translate_url_for(engine: TranslateEngine, text_value: &str) -> Str
                 )
             }
         }
-        TranslateEngine::DeepL => {
+        TranslateEngine::Baidu => {
             if trimmed.is_empty() {
-                "https://www.deepl.com/translator".to_owned()
+                "https://fanyi.baidu.com/".to_owned()
             } else {
                 format!(
-                    "https://www.deepl.com/translator#auto/zh/{}",
+                    "https://fanyi.baidu.com/mtpe-individual/transText?query={}&lang=auto2zh",
                     encode_uri_component(trimmed)
                 )
             }
@@ -304,19 +429,38 @@ pub fn build_translate_url(text_value: &str) -> String {
 /// Builds the standalone Translate window.
 pub fn translate_window(
     open: Signal<bool>,
+    window_ref: Signal<Option<WindowRef>>,
     url: Signal<String>,
     engine: Signal<TranslateEngine>,
+    close_mode: Signal<TranslateCloseMode>,
 ) -> impl IntoElement {
+    let mut attrs = WindowAttributes::default();
+    // 拦截右上角关闭按钮，交给 on_close_press 按关闭模式决定隐藏或销毁
+    attrs.close_on_press = Some(false);
+    // 不交由系统默认销毁，统一在 on_key_down 中按关闭模式处理 Escape
+    attrs.close_on_escape = Some(false);
+
     app_window()
         .id("translate")
         .kind(WindowKind::Normal)
         .title(move || engine.get().title())
+        .attributes(attrs)
         .default_size(size(px(960.0), px(680.0)))
         .default_position(WindowPosition::Center)
         .open(open)
-        .on_open_change(move |change| open.set(change.open))
+        .on_open_change(move |change| {
+            open.set(change.open);
+            if !change.open {
+                window_ref.set(None);
+            }
+        })
+        .on_close_press(move |_reason| {
+            dismiss_translate_window(open, window_ref, close_mode);
+        })
         .content(move || {
-            current_window().focus();
+            let win = current_window();
+            window_ref.set(Some(win.clone()));
+            win.focus();
             let nudge = signal(0u8);
             spawn(async move {
                 timer(Duration::from_millis(120)).await;
@@ -329,6 +473,11 @@ pub fn translate_window(
                 .flex_1()
                 .bg(move || theme().background)
                 .pb(move || px((nudge.get() % 2) as f32))
+                .on_key_down(move |event: &nsh_core::KeyEvent| {
+                    if event.key == "Escape" {
+                        dismiss_translate_window(open, window_ref, close_mode);
+                    }
+                })
                 .child(
                     web_view(url)
                         .flex_1()
