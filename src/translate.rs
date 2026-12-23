@@ -426,6 +426,21 @@ pub fn build_translate_url(text_value: &str) -> String {
     build_translate_url_for(TranslateEngine::Sogou, text_value)
 }
 
+const ESCAPE_DISMISS_MESSAGE: &str = "yuan:dismiss";
+const ESCAPE_BRIDGE_SCRIPT: &str = r#"(function () {
+  if (window.__yuanEscBound) return;
+  window.__yuanEscBound = true;
+  window.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape' && !e.isComposing && !e.ctrlKey && !e.altKey && !e.metaKey) {
+      if (window.nsh && typeof window.nsh.postMessage === 'function') {
+        e.preventDefault();
+        e.stopPropagation();
+        window.nsh.postMessage('yuan:dismiss');
+      }
+    }
+  }, true);
+})();"#;
+
 /// Builds the standalone Translate window.
 pub fn translate_window(
     open: Signal<bool>,
@@ -483,6 +498,12 @@ pub fn translate_window(
                         .flex_1()
                         .w_full()
                         .h_full()
+                        .injected_java_script_before_content(ESCAPE_BRIDGE_SCRIPT)
+                        .on_message(move |message: &str| {
+                            if message == ESCAPE_DISMISS_MESSAGE {
+                                dismiss_translate_window(open, window_ref, close_mode);
+                            }
+                        })
                         .on_load_start(bump)
                         .on_load(bump),
                 )
