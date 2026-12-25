@@ -10,6 +10,7 @@ use std::rc::Rc;
 use nsh_core::prelude::*;
 
 use crate::bindings::extension_entry_id;
+use crate::clipboard::ClipboardExtension;
 use crate::commands::CommandRegistry;
 use crate::translate::TranslateExtension;
 use crate::ui::extension_icon;
@@ -88,7 +89,10 @@ impl ExtensionHost {
 
     /// 构建包含全部内置扩展的默认宿主。
     pub fn builtin() -> Self {
-        Self::new(vec![Rc::new(TranslateExtension::new())])
+        Self::new(vec![
+            Rc::new(TranslateExtension::new()),
+            Rc::new(ClipboardExtension::new()),
+        ])
     }
 
     /// 将所有扩展注册到 [`CommandRegistry`]。

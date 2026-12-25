@@ -42,6 +42,16 @@ const KEYBOARD_SVG: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0
 
 const UPLOAD_SVG: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" x2="12" y1="3" y2="15"/></svg>"#;
 
+const CLIPBOARD_SVG: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect width="8" height="4" x="8" y="2" rx="1" ry="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/></svg>"#;
+
+const PIN_SVG: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></svg>"#;
+
+const COPY_SVG: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>"#;
+
+const STAR_SVG: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>"#;
+
+const STAR_FILLED_SVG: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>"#;
+
 /// Search magnifier icon styled with muted foreground token.
 pub fn search_icon() -> Svg {
     svg(ImageSrc::svg_markup(SEARCH_SVG))
@@ -171,4 +181,45 @@ pub fn keyboard_icon() -> Svg {
     svg(ImageSrc::svg_markup(KEYBOARD_SVG))
         .size(px(16.0))
         .text_color(move || theme().muted_foreground)
+}
+
+/// 剪贴板扩展图标。
+pub fn clipboard_icon(size: f32) -> Svg {
+    svg(ImageSrc::svg_markup(CLIPBOARD_SVG))
+        .size(px(size))
+        .text_color(move || theme().primary)
+}
+
+/// 置顶图标。
+pub fn pin_icon(size: f32, active: bool) -> Svg {
+    svg(ImageSrc::svg_markup(PIN_SVG))
+        .size(px(size))
+        .text_color(move || {
+            if active {
+                theme().primary
+            } else {
+                theme().muted_foreground
+            }
+        })
+}
+
+/// 复制图标。
+pub fn copy_icon() -> Svg {
+    svg(ImageSrc::svg_markup(COPY_SVG))
+        .size(px(14.0))
+        .text_color(move || theme().muted_foreground)
+}
+
+/// 收藏星标图标。
+pub fn star_icon(size: f32, active: bool) -> Svg {
+    let markup = if active { STAR_FILLED_SVG } else { STAR_SVG };
+    svg(ImageSrc::svg_markup(markup))
+        .size(px(size))
+        .text_color(move || {
+            if active {
+                theme().primary
+            } else {
+                theme().muted_foreground
+            }
+        })
 }

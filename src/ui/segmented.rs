@@ -1,5 +1,7 @@
 //! 分段选择控件，基于 `nsh_base::toggle_group` 与 `nsh_base::toggle` 构建。
 
+use std::rc::Rc;
+
 use nsh_base::{theme, toggle, toggle_group};
 use nsh_core::geometry::Axis;
 use nsh_core::prelude::*;
@@ -14,11 +16,12 @@ where
     T: Copy + PartialEq + 'static,
     I: IntoIterator<Item = (&'static str, T)>,
     F1: Fn() -> T + Copy + 'static,
-    F2: Fn(T) + Copy + 'static,
+    F2: Fn(T) + 'static,
 {
     const ITEM_WIDTH: f32 = 68.0;
     const ITEM_GAP: f32 = 2.0;
 
+    let on_select = Rc::new(on_select);
     let items: Vec<(&'static str, T)> = options.into_iter().collect();
     let values: Vec<T> = items.iter().map(|(_, v)| *v).collect();
 
@@ -52,6 +55,7 @@ where
         .gap(px(ITEM_GAP))
         .child(indicator)
         .children(items.into_iter().map(move |(label, value)| {
+            let on_select = Rc::clone(&on_select);
             toggle()
                 .pressed(move || current() == value)
                 .accessibility_label(label)

@@ -4,6 +4,7 @@ pub mod app;
 pub mod apps;
 pub mod autostart;
 pub mod bindings;
+pub mod clipboard;
 pub mod commands;
 pub mod extensions;
 pub mod launcher;

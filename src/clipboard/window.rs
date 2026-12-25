@@ -1,0 +1,569 @@
+//! 剪贴板历史独立弹窗窗口（左列表 + 右预览，键盘优先）。
+
+use std::rc::Rc;
+
+use nsh_base::{button, input, theme};
+use nsh_core::desktop::{WindowAttributes, WindowKind, WindowPosition};
+use nsh_core::element::desktop::{WindowRef, current_window, window as app_window};
+use nsh_core::prelude::*;
+
+use crate::ui::{copy_icon, search_icon, star_icon, status_bar, trash_icon};
+
+use super::ClipboardTab;
+use super::store::{ClipboardItem, format_relative_time};
+
+/// 构建独立剪贴板历史弹窗。
+#[allow(clippy::too_many_arguments)]
+pub fn clipboard_window(
+    open: Signal<bool>,
+    window_ref: Signal<Option<WindowRef>>,
+    items: Signal<Vec<ClipboardItem>>,
+    query: Signal<String>,
+    selected_index: Signal<usize>,
+    active_tab: Signal<ClipboardTab>,
+    auto_paste: Signal<bool>,
+    on_close: Rc<dyn Fn()>,
+    on_apply: Rc<dyn Fn(&ClipboardItem)>,
+    on_toggle_pin: Rc<dyn Fn(i64)>,
+    on_delete: Rc<dyn Fn(i64)>,
+) -> impl IntoElement {
+    let mut attrs = WindowAttributes::default();
+    attrs.transparent = Some(true);
+
+    app_window()
+        .id("clipboard")
+        .kind(WindowKind::Popup)
+        .attributes(attrs)
+        .default_size(size(px(760.0), px(480.0)))
+        .default_position(WindowPosition::Center)
+        .open(open)
+        .on_open_change(move |change| {
+            open.set(change.open);
+            if !change.open {
+                window_ref.set(None);
+            }
+        })
+        .content(move || {
+            let win = current_window();
+            window_ref.set(Some(win.clone()));
+            win.focus();
+            clipboard_panel(
+                open,
+                items,
+                query,
+                selected_index,
+                active_tab,
+                auto_paste,
+                Rc::clone(&on_close),
+                Rc::clone(&on_apply),
+                Rc::clone(&on_toggle_pin),
+                Rc::clone(&on_delete),
+            )
+        })
+}
+
+/// 剪贴板历史面板：搜索栏 + 虚拟化列表 + 右侧完整纯文本预览 + 底部状态栏。
+#[allow(clippy::too_many_arguments)]
+fn clipboard_panel(
+    open: Signal<bool>,
+    items: Signal<Vec<ClipboardItem>>,
+    query: Signal<String>,
+    selected_index: Signal<usize>,
+    active_tab: Signal<ClipboardTab>,
+    auto_paste: Signal<bool>,
+    on_close: Rc<dyn Fn()>,
+    on_apply: Rc<dyn Fn(&ClipboardItem)>,
+    on_toggle_pin: Rc<dyn Fn(i64)>,
+    on_delete: Rc<dyn Fn(i64)>,
+) -> impl IntoElement {
+    let list_ref = element_ref();
+
+    let favorite_count = computed(move || {
+        if !open.get() {
+            return 0usize;
+        }
+        items.with(|all| all.iter().filter(|item| item.pinned).count())
+    });
+
+    // 窗口关闭时直接返回空列表，不做搜索过滤计算。
+    let filtered_items = computed(move || {
+        if !open.get() {
+            return Vec::new();
+        }
+        let tab = active_tab.get();
+        let q = query.get();
+        let trimmed = q.trim();
+        items.with(|all| {
+            let iter = all
+                .iter()
+                .filter(|item| tab == ClipboardTab::All || item.pinned);
+            if trimmed.is_empty() {
+                return iter.cloned().collect();
+            }
+            let needle = trimmed.to_lowercase();
+            iter.filter(|item| {
+                item.preview.to_lowercase().contains(&needle)
+                    || item.content.to_lowercase().contains(&needle)
+            })
+            .cloned()
+            .collect()
+        })
+    });
+
+    let active_item = computed(move || {
+        filtered_items.with(|list| {
+            if list.is_empty() {
+                None
+            } else {
+                let idx = selected_index.get().min(list.len() - 1);
+                Some(list[idx].clone())
+            }
+        })
+    });
+
+    let move_selection = move |delta: isize| {
+        let count = filtered_items.with(Vec::len);
+        if count == 0 {
+            selected_index.set(0);
+            return;
+        }
+        let current = selected_index.get_untracked().min(count - 1);
+        let next = if delta < 0 {
+            current.saturating_sub(delta.unsigned_abs())
+        } else {
+            (current + delta as usize).min(count - 1)
+        };
+        selected_index.set(next);
+        list_ref.scroll_to_index(next as u32, percentage(0.5), px(0.0), true);
+    };
+
+    let nav_options = KeyOptions {
+        when: nsh_core::keymap::When::Always,
+        repeat: true,
+        for_focus: true,
+        ..Default::default()
+    };
+    on_key_with("down", nav_options.clone(), move |_| move_selection(1));
+    on_key_with("up", nav_options, move |_| move_selection(-1));
+
+    let toggle_tab = move || {
+        let next = match active_tab.get_untracked() {
+            ClipboardTab::All => ClipboardTab::Favorites,
+            ClipboardTab::Favorites => ClipboardTab::All,
+        };
+        active_tab.set(next);
+        selected_index.set(0);
+    };
+    let tab_options = KeyOptions {
+        when: nsh_core::keymap::When::Always,
+        repeat: false,
+        for_focus: true,
+        ..Default::default()
+    };
+    on_key_with("tab", tab_options, move |_| toggle_tab());
+
+    let on_apply_submit = Rc::clone(&on_apply);
+    let apply_selected = move || {
+        if let Some(item) = active_item.get_untracked() {
+            on_apply_submit(&item);
+        }
+    };
+
+    let backdrop_layer = view()
+        .absolute()
+        .inset_0()
+        .rounded(px(12.0))
+        .windows_backdrop(nsh_core::WindowsBackdrop::default());
+
+    let tab_switcher = view()
+        .h(px(28.0))
+        .p(px(2.0))
+        .rounded(px(7.0))
+        .border_1()
+        .border_color(move || theme().border)
+        .bg(move || theme().muted.opacity(0.65))
+        .flex_row()
+        .items_center()
+        .gap(px(2.0))
+        .child(tab_button(
+            move || SharedString::from("全部"),
+            move || active_tab.get() == ClipboardTab::All,
+            move || {
+                active_tab.set(ClipboardTab::All);
+                selected_index.set(0);
+            },
+        ))
+        .child(tab_button(
+            move || {
+                let count = favorite_count.get();
+                if count == 0 {
+                    SharedString::from("收藏")
+                } else {
+                    SharedString::from(format!("收藏 {count}"))
+                }
+            },
+            move || active_tab.get() == ClipboardTab::Favorites,
+            move || {
+                active_tab.set(ClipboardTab::Favorites);
+                selected_index.set(0);
+            },
+        ));
+
+    let on_close_input = Rc::clone(&on_close);
+    let search_bar = view()
+        .h(px(52.0))
+        .px_4()
+        .flex_row()
+        .items_center()
+        .gap_3()
+        .child(search_icon())
+        .child(
+            input()
+                .flex_1()
+                .auto_focus(true)
+                .placeholder(move || match active_tab.get() {
+                    ClipboardTab::All => "搜索剪贴板历史...",
+                    ClipboardTab::Favorites => "搜索收藏记录...",
+                })
+                .placeholder_color(|| color(theme().muted_foreground))
+                .caret_color(|| color(theme().primary))
+                .submit_behavior(SubmitBehavior::Submit)
+                .value(query)
+                .on_change(move |value: &str| {
+                    query.set(value.to_owned());
+                    selected_index.set(0);
+                })
+                .on_submit(move |_: &str| apply_selected())
+                .on_key_press(move |key: &str| {
+                    if key == "Escape" {
+                        on_close_input();
+                    }
+                })
+                .text_size(px(16.0))
+                .text_color(move || theme().foreground)
+                .w_full(),
+        )
+        .child(tab_switcher);
+
+    let empty_list = move || {
+        view()
+            .flex_1()
+            .py_8()
+            .items_center()
+            .justify_center()
+            .child(
+                text(move || {
+                    if !query.with(|q| q.trim().is_empty()) {
+                        SharedString::from("未找到匹配记录")
+                    } else if active_tab.get() == ClipboardTab::Favorites {
+                        SharedString::from("暂无收藏记录")
+                    } else {
+                        SharedString::from("暂无剪贴板记录")
+                    }
+                })
+                .text_sm()
+                .text_color(move || theme().muted_foreground),
+            )
+    };
+
+    let on_apply_list = Rc::clone(&on_apply);
+    let list_pane = view()
+        .w(px(300.0))
+        .h_full()
+        .p_2()
+        .flex_col()
+        .child(
+            list(
+                move || filtered_items.with(Vec::len),
+                move |at| {
+                    let on_apply_row = Rc::clone(&on_apply_list);
+                    let row_item = computed(move || {
+                        filtered_items.with(|list| list.get(at.index()).cloned())
+                    });
+                    let is_selected = move || selected_index.get() == at.index();
+                    clipboard_row(
+                        row_item,
+                        is_selected,
+                        move || {
+                            selected_index.set(at.index());
+                            if let Some(item) = row_item.get_untracked() {
+                                on_apply_row(&item);
+                            }
+                        },
+                    )
+                },
+            )
+            .keys(move || {
+                filtered_items.with(|list| {
+                    list.iter()
+                        .map(|item| SharedString::from(item.id.to_string()))
+                        .collect::<Vec<_>>()
+                })
+            })
+            .estimated_item_size(px(52.0))
+            .row_gap(px(2.0))
+            .empty(empty_list())
+            .element_ref(&list_ref)
+            .flex_1(),
+        );
+
+    let on_apply_preview = Rc::clone(&on_apply);
+    let on_toggle_pin_preview = Rc::clone(&on_toggle_pin);
+    let on_delete_preview = Rc::clone(&on_delete);
+    let preview_pane = view()
+        .flex_1()
+        .min_w(px(0.0))
+        .h_full()
+        .flex_col()
+        .child(dynamic(move || {
+            let Some(item) = active_item.get() else {
+                return view()
+                    .flex_1()
+                    .items_center()
+                    .justify_center()
+                    .child(
+                        text("选择左侧记录查看完整内容")
+                            .text_xs()
+                            .text_color(move || theme().muted_foreground),
+                    )
+                    .into_element();
+            };
+
+            let item_for_pin = item.id;
+            let item_for_del = item.id;
+            let item_for_copy = item.clone();
+            let on_pin_cb = Rc::clone(&on_toggle_pin_preview);
+            let on_copy_cb = Rc::clone(&on_apply_preview);
+            let on_del_cb = Rc::clone(&on_delete_preview);
+            let pinned = item.pinned;
+            let meta = format!(
+                "{} 字符 · {} 行 · {}",
+                item.char_len,
+                item.line_count,
+                format_relative_time(item.updated_at)
+            );
+            let full_content = item.content.clone();
+
+            view()
+                .flex_1()
+                .min_h(px(0.0))
+                .flex_col()
+                .child(
+                    view()
+                        .h(px(40.0))
+                        .px_4()
+                        .flex_row()
+                        .items_center()
+                        .justify_between()
+                        .border_b_1()
+                        .border_color(move || theme().border.opacity(0.6))
+                        .child(
+                            text(meta)
+                                .text_xs()
+                                .text_color(move || theme().muted_foreground),
+                        )
+                        .child(
+                            view()
+                                .flex_row()
+                                .items_center()
+                                .gap_1()
+                                .child(action_icon_button(
+                                    if pinned { "取消收藏" } else { "收藏" },
+                                    star_icon(14.0, pinned),
+                                    move || on_pin_cb(item_for_pin),
+                                ))
+                                .child(action_icon_button(
+                                    "复制并粘贴",
+                                    copy_icon(),
+                                    move || on_copy_cb(&item_for_copy),
+                                ))
+                                .child(action_icon_button("删除", trash_icon(), move || {
+                                    on_del_cb(item_for_del);
+                                })),
+                        ),
+                )
+                .child(
+                    scroll().flex_1().w_full().child(
+                        view().w_full().p_4().child(
+                            text(full_content)
+                                .text_sm()
+                                .text_color(move || theme().foreground),
+                        ),
+                    ),
+                )
+                .into_element()
+        }));
+
+    let body = view()
+        .flex_1()
+        .min_h(px(0.0))
+        .flex_row()
+        .child(list_pane)
+        .child(view().w(px(1.0)).h_full().bg(move || theme().border))
+        .child(preview_pane);
+
+    let on_close_key = Rc::clone(&on_close);
+    let on_delete_key = Rc::clone(&on_delete);
+    view()
+        .relative()
+        .flex_1()
+        .bg(move || theme().popover)
+        .border_1()
+        .border_color(move || theme().border)
+        .rounded(px(12.0))
+        .flex_col()
+        .child(backdrop_layer)
+        .on_key_down(move |event: &nsh_core::KeyEvent| {
+            if event.key == "Escape" {
+                on_close_key();
+            } else if event.key == "Delete"
+                && let Some(item) = active_item.get_untracked()
+            {
+                on_delete_key(item.id);
+            }
+        })
+        .child(search_bar)
+        .child(view().h(px(1.0)).w_full().bg(move || theme().border))
+        .child(body)
+        .child(status_bar(
+            move || {
+                let count = filtered_items.with(Vec::len);
+                let has_query = query.with(|q| !q.trim().is_empty());
+                if has_query {
+                    SharedString::from(format!("匹配 {count} 条记录"))
+                } else {
+                    SharedString::from(format!("共 {count} 条记录"))
+                }
+            },
+            move || {
+                if auto_paste.get() {
+                    SharedString::from("粘贴")
+                } else {
+                    SharedString::from("复制")
+                }
+            },
+        ))
+}
+
+fn clipboard_row<F1, F2>(
+    item: Memo<Option<ClipboardItem>>,
+    selected: F1,
+    on_activate: F2,
+) -> impl IntoElement
+where
+    F1: Fn() -> bool + 'static,
+    F2: Fn() + 'static,
+{
+    button()
+        .on_press(on_activate)
+        .h(px(52.0))
+        .w_full()
+        .px_2p5()
+        .flex_col()
+        .justify_center()
+        .gap_0p5()
+        .rounded(px(8.0))
+        .transition_colors()
+        .hover(|s| s.bg(move || theme().accent.opacity(0.6)))
+        .active(|s| s.opacity(0.8))
+        .focus_visible(|s| s.outline(px(2.0)).outline_color(move || theme().ring))
+        .style_when(selected, |s| s.bg(move || theme().accent))
+        .child(
+            view()
+                .w_full()
+                .flex_row()
+                .items_center()
+                .gap_1p5()
+                .child(when(
+                    move || item.with(|i| i.as_ref().is_some_and(|x| x.pinned)),
+                    move || star_icon(11.0, true),
+                ))
+                .child(
+                    text(move || {
+                        item.with(|i| {
+                            i.as_ref()
+                                .map(|x| x.preview.clone())
+                                .unwrap_or_default()
+                        })
+                    })
+                    .flex_1()
+                    .min_w(px(0.0))
+                    .text_sm()
+                    .font_weight(FontWeight::MEDIUM)
+                    .number_of_lines(1)
+                    .text_color(move || theme().foreground),
+                ),
+        )
+        .child(
+            text(move || {
+                item.with(|i| {
+                    i.as_ref()
+                        .map(|x| {
+                            SharedString::from(format!(
+                                "{} 字符 · {}",
+                                x.char_len,
+                                format_relative_time(x.updated_at)
+                            ))
+                        })
+                        .unwrap_or_default()
+                })
+            })
+            .text_size(px(11.0))
+            .number_of_lines(1)
+            .text_color(move || theme().muted_foreground),
+        )
+}
+
+fn action_icon_button<F>(
+    label: &'static str,
+    icon: impl IntoElement,
+    on_press: F,
+) -> impl IntoElement
+where
+    F: Fn() + 'static,
+{
+    button()
+        .on_press(on_press)
+        .accessibility_label(label)
+        .size(px(26.0))
+        .rounded(px(6.0))
+        .items_center()
+        .justify_center()
+        .transition_colors()
+        .hover(|s| s.bg(move || theme().accent.opacity(0.7)))
+        .active(|s| s.opacity(0.8))
+        .focus_visible(|s| s.outline(px(2.0)).outline_color(move || theme().ring))
+        .child(icon)
+}
+
+fn tab_button<F1, F2, F3>(label: F1, active: F2, on_press: F3) -> impl IntoElement
+where
+    F1: Fn() -> SharedString + 'static,
+    F2: Fn() -> bool + Copy + 'static,
+    F3: Fn() + 'static,
+{
+    button()
+        .on_press(on_press)
+        .h(px(22.0))
+        .px_2p5()
+        .rounded(px(5.0))
+        .items_center()
+        .justify_center()
+        .transition_colors()
+        .style_when(active, |s| s.bg(move || theme().background))
+        .hover(|s| s.bg(move || theme().accent.opacity(0.5)))
+        .active(|s| s.opacity(0.85))
+        .focus_visible(|s| s.outline(px(2.0)).outline_color(move || theme().ring))
+        .child(
+            text(label)
+                .text_xs()
+                .font_weight(FontWeight::MEDIUM)
+                .text_color(move || {
+                    if active() {
+                        theme().foreground
+                    } else {
+                        theme().muted_foreground
+                    }
+                }),
+        )
+}
