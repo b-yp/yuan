@@ -11,13 +11,12 @@ use rusqlite::{Connection, OptionalExtension, params};
 
 const PREVIEW_MAX_CHARS: usize = 120;
 
-/// 剪贴板记录类型（表结构预留 `Files` 供后续扩展）。
+/// 剪贴板记录类型。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum ClipboardKind {
     #[default]
     Text,
     Image,
-    #[allow(dead_code)]
     Files,
 }
 
@@ -272,6 +271,105 @@ impl ClipboardStore {
                 ],
             )
             .map_err(|err| format!("写入图片历史失败：{err}"))?;
+            let new_id = conn.last_insert_rowid();
+            let removed_assets = prune_excess_unpinned(&conn, max_items)?;
+            cleanup_orphan_assets(&conn, &removed_assets);
+            new_id
+        };
+
+        query_item_by_id(&conn, target_id)
+    }
+
+    /// 记录文件/文件夹路径引用列表（不复制原文件，仅保存 `\n` 分隔路径）。
+    pub fn record_files(
+        &self,
+        paths: &[String],
+        max_items: usize,
+    ) -> Result<Option<ClipboardItem>, String> {
+        let cleaned: Vec<&str> = paths
+            .iter()
+            .map(|p| p.trim())
+            .filter(|p| !p.is_empty())
+            .collect();
+        if cleaned.is_empty() {
+            return Ok(None);
+        }
+
+        let content = cleaned.join("\n");
+        let byte_len = content.len();
+        let hash = fnv1a_64(content.as_bytes());
+        let hash_sql = hash as i64;
+        let now = now_millis();
+
+        let conn = self
+            .conn
+            .lock()
+            .map_err(|_| "剪贴板数据库锁异常".to_owned())?;
+
+        let existing_id: Option<i64> = {
+            let mut stmt = conn
+                .prepare_cached(
+                    "SELECT id, content FROM clipboard_history
+                     WHERE kind = 'files' AND hash = ?1 AND byte_len = ?2",
+                )
+                .map_err(|err| format!("查询文件去重索引失败：{err}"))?;
+            let mut rows = stmt
+                .query(params![hash_sql, byte_len as i64])
+                .map_err(|err| format!("执行文件去重查询失败：{err}"))?;
+            let mut found = None;
+            while let Some(row) = rows
+                .next()
+                .map_err(|err| format!("读取文件去重结果失败：{err}"))?
+            {
+                let id: i64 = row
+                    .get(0)
+                    .map_err(|err| format!("读取记录 ID 失败：{err}"))?;
+                let existing_content: String = row
+                    .get(1)
+                    .map_err(|err| format!("读取文件路径内容失败：{err}"))?;
+                if existing_content == content {
+                    found = Some(id);
+                    break;
+                }
+            }
+            found
+        };
+
+        let target_id = if let Some(id) = existing_id {
+            conn.execute(
+                "UPDATE clipboard_history SET updated_at = ?1 WHERE id = ?2",
+                params![now, id],
+            )
+            .map_err(|err| format!("刷新文件记录时间失败：{err}"))?;
+            id
+        } else {
+            let first_name = file_display_name(cleaned[0]);
+            let preview = if cleaned.len() == 1 {
+                first_name
+            } else {
+                format!("{first_name} 等 {} 项", cleaned.len())
+            };
+            let line_count = cleaned.len();
+            let meta = if line_count == 1 && Path::new(cleaned[0]).is_dir() {
+                "folder".to_owned()
+            } else {
+                "file".to_owned()
+            };
+            conn.execute(
+                "INSERT INTO clipboard_history
+                 (kind, content, preview, asset_path, width, height, meta, hash, byte_len, char_len, line_count, pinned, created_at, updated_at)
+                 VALUES ('files', ?1, ?2, NULL, 0, 0, ?3, ?4, ?5, 0, ?6, 0, ?7, ?7)",
+                params![
+                    content,
+                    preview,
+                    meta,
+                    hash_sql,
+                    byte_len as i64,
+                    line_count as i64,
+                    now
+                ],
+            )
+            .map_err(|err| format!("写入文件历史失败：{err}"))?;
             let new_id = conn.last_insert_rowid();
             let removed_assets = prune_excess_unpinned(&conn, max_items)?;
             cleanup_orphan_assets(&conn, &removed_assets);
@@ -683,6 +781,16 @@ pub fn now_millis() -> i64 {
         .unwrap_or(0)
 }
 
+/// 从完整路径提取可读的文件名或文件夹名。
+pub fn file_display_name(path: &str) -> String {
+    let trimmed = path.trim_end_matches(['\\', '/']);
+    Path::new(trimmed)
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .filter(|n| !n.is_empty())
+        .unwrap_or_else(|| path.to_owned())
+}
+
 /// 格式化文件大小（B / KB / MB）。
 pub fn format_byte_size(bytes: usize) -> String {
     if bytes < 1024 {
@@ -802,6 +910,32 @@ mod tests {
         // 删除后同步清理无引用图片文件。
         store.delete_item(item1.id).unwrap();
         assert!(!asset_path.exists());
+
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn stores_and_deduplicates_file_entries() {
+        let dir = std::env::temp_dir().join(format!("yuan_clip_files_test_{}", now_millis()));
+        let path = dir.join("clipboard.db");
+        let store = ClipboardStore::open_path(path).expect("open sqlite");
+
+        let files = vec![
+            r"C:\docs\a.txt".to_owned(),
+            r"C:\docs\b.pdf".to_owned(),
+        ];
+        let item1 = store.record_files(&files, 10).unwrap().unwrap();
+        assert_eq!(item1.kind, ClipboardKind::Files);
+        assert_eq!(item1.line_count, 2);
+        assert_eq!(item1.preview.as_ref(), "a.txt 等 2 项");
+
+        // 相同路径列表去重。
+        let item2 = store.record_files(&files, 10).unwrap().unwrap();
+        assert_eq!(item1.id, item2.id);
+        assert_eq!(
+            store.get_content(item1.id).unwrap().as_deref(),
+            Some("C:\\docs\\a.txt\nC:\\docs\\b.pdf")
+        );
 
         let _ = std::fs::remove_dir_all(dir);
     }

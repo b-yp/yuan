@@ -10,6 +10,7 @@ pub enum CapturedClipboard {
         width: u32,
         height: u32,
     },
+    Files(Vec<String>),
 }
 
 /// 读取系统剪贴板变更序号；序号未变化时无需读取剪贴板内容（接近 0 CPU）。
@@ -60,6 +61,20 @@ pub fn write_clipboard_image(bytes: &[u8], ext: &str, asset_path: &str) -> Resul
     {
         let _ = (bytes, ext, asset_path);
         Err("当前平台暂未实现原生剪贴板图片写入".to_owned())
+    }
+}
+
+/// 同步写入文件/文件夹路径列表（`CF_HDROP`）到系统剪贴板，并返回最新剪贴板序号。
+pub fn write_clipboard_files(paths: &[String]) -> Result<u64, String> {
+    #[cfg(target_os = "windows")]
+    {
+        let refs: Vec<&str> = paths.iter().map(String::as_str).collect();
+        windows_impl::write_drop_files(&refs)
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = paths;
+        Err("当前平台暂未实现原生剪贴板文件写入".to_owned())
     }
 }
 
@@ -215,13 +230,24 @@ mod windows_impl {
             });
         }
 
-        // 文件管理器复制的图片文件（CF_HDROP）：单张常见图片文件直接作为图片记录。
+        // 文件管理器复制的文件/文件夹（CF_HDROP）：
+        // 若恰好是单个常见图片文件则按图片记录；其余情况按文件/文件夹引用列表记录。
         if unsafe { IsClipboardFormatAvailable(CF_HDROP) }.is_ok()
             && let Some(paths) = unsafe { read_drop_files_locked() }
-            && paths.len() == 1
-            && let Some(image_item) = read_image_file(&paths[0])
         {
-            return Some(image_item);
+            if paths.len() == 1
+                && let Some(image_item) = read_image_file(&paths[0])
+            {
+                return Some(image_item);
+            }
+            let cleaned: Vec<String> = paths
+                .into_iter()
+                .map(|p| p.trim().to_owned())
+                .filter(|p| !p.is_empty())
+                .collect();
+            if !cleaned.is_empty() {
+                return Some(CapturedClipboard::Files(cleaned));
+            }
         }
 
         // 最后读取纯文本。
@@ -427,7 +453,10 @@ mod windows_impl {
     }
 
     /// 按 Windows `DROPFILES` 结构构造 `CF_HDROP` 写回文件路径列表。
-    fn write_drop_files(paths: &[&str]) -> Result<u64, String> {
+    pub fn write_drop_files(paths: &[&str]) -> Result<u64, String> {
+        if paths.is_empty() {
+            return Err("文件路径列表为空".to_owned());
+        }
         // DROPFILES 结构固定 20 字节：pFiles(4) + pt(8) + fNC(4) + fWide(4)
         let mut payload = Vec::<u8>::with_capacity(20 + 256);
         payload.extend_from_slice(&20u32.to_le_bytes()); // pFiles

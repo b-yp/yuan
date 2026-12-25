@@ -199,6 +199,7 @@ impl ClipboardExtension {
                             limit,
                             DEFAULT_MAX_IMAGE_BYTES,
                         ),
+                        CapturedClipboard::Files(paths) => store_bg.record_files(&paths, limit),
                     }
                     .ok()??;
                     let list = store_bg.list_recent(limit).ok()?;
@@ -293,12 +294,28 @@ impl ClipboardExtension {
                                 platform::write_clipboard_image(&[], ext, path)?
                             }
                         }
-                        ClipboardKind::Text | ClipboardKind::Files => {
+                        ClipboardKind::Text => {
                             let text = store
                                 .as_ref()
                                 .and_then(|s| s.get_content(item_id).ok().flatten())
                                 .ok_or_else(|| "未找到剪贴板记录正文".to_owned())?;
                             platform::write_clipboard_text(&text)?
+                        }
+                        ClipboardKind::Files => {
+                            let raw = store
+                                .as_ref()
+                                .and_then(|s| s.get_content(item_id).ok().flatten())
+                                .ok_or_else(|| "未找到剪贴板文件路径记录".to_owned())?;
+                            let paths: Vec<String> = raw
+                                .lines()
+                                .map(str::trim)
+                                .filter(|p| !p.is_empty())
+                                .map(str::to_owned)
+                                .collect();
+                            if paths.is_empty() {
+                                return Err("文件路径列表为空".to_owned());
+                            }
+                            platform::write_clipboard_files(&paths)?
                         }
                     };
                     if let Some(s) = &store {
@@ -417,6 +434,8 @@ impl Extension for ClipboardExtension {
             "剪贴板".to_owned(),
             "历史".to_owned(),
             "图片".to_owned(),
+            "文件".to_owned(),
+            "文件夹".to_owned(),
         ]
     }
 

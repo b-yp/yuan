@@ -8,11 +8,14 @@ use nsh_core::element::{ImageSrc, image};
 use nsh_core::element::desktop::{WindowRef, current_window, window as app_window};
 use nsh_core::prelude::*;
 
-use crate::ui::{copy_icon, image_icon, search_icon, star_icon, status_bar, trash_icon};
+use crate::ui::{
+    copy_icon, file_icon, folder_icon, image_icon, search_icon, star_icon, status_bar, trash_icon,
+};
 
 use super::ClipboardTab;
 use super::store::{
-    ClipboardItem, ClipboardKind, ClipboardStore, format_byte_size, format_relative_time,
+    ClipboardItem, ClipboardKind, ClipboardStore, file_display_name, format_byte_size,
+    format_relative_time,
 };
 
 /// 构建独立剪贴板历史弹窗。
@@ -124,7 +127,12 @@ fn clipboard_panel(
                         || (item.kind == ClipboardKind::Image
                             && ("image".contains(&needle)
                                 || "图片".contains(&needle)
-                                || item.meta.to_lowercase().contains(&needle)));
+                                || item.meta.to_lowercase().contains(&needle)))
+                        || (item.kind == ClipboardKind::Files
+                            && ("file".contains(&needle)
+                                || "folder".contains(&needle)
+                                || "文件".contains(&needle)
+                                || "文件夹".contains(&needle)));
                     hit.then_some(idx)
                 })
                 .collect()
@@ -375,7 +383,19 @@ fn clipboard_panel(
                         format_relative_time(item.updated_at)
                     )
                 }
-                ClipboardKind::Text | ClipboardKind::Files => format!(
+                ClipboardKind::Files => {
+                    let kind_label = if item.line_count == 1 && item.meta == "folder" {
+                        "文件夹"
+                    } else {
+                        "文件"
+                    };
+                    format!(
+                        "{kind_label} · {} 项 · {}",
+                        item.line_count,
+                        format_relative_time(item.updated_at)
+                    )
+                }
+                ClipboardKind::Text => format!(
                     "{} 字符 · {} 行 · {}",
                     item.char_len,
                     item.line_count,
@@ -401,7 +421,107 @@ fn clipboard_panel(
                         )
                         .into_element()
                 }
-                ClipboardKind::Text | ClipboardKind::Files => {
+                ClipboardKind::Files => {
+                    let target_id = item.id;
+                    let cached = preview_cache.with(|entry| {
+                        entry
+                            .as_ref()
+                            .filter(|(id, _)| *id == target_id)
+                            .map(|(_, text)| text.clone())
+                    });
+                    let paths: Vec<String> = if let Some(raw) = cached {
+                        raw.lines()
+                            .map(str::trim)
+                            .filter(|p| !p.is_empty())
+                            .map(str::to_owned)
+                            .collect()
+                    } else {
+                        if let Some(s) = store.clone() {
+                            owner.run(|| {
+                                spawn(async move {
+                                    if let Ok(Ok(Some(raw))) =
+                                        blocking(move || s.get_content(target_id)).await
+                                    {
+                                        preview_cache.set(Some((target_id, raw)));
+                                    }
+                                });
+                            });
+                        }
+                        Vec::new()
+                    };
+
+                    scroll()
+                        .flex_1()
+                        .w_full()
+                        .child(
+                            view().w_full().p_4().flex_col().gap_2().children(
+                                paths.into_iter().map(|path_str| {
+                                    let p = std::path::Path::new(&path_str);
+                                    let exists = p.exists();
+                                    let is_dir = exists && p.is_dir();
+                                    let name = file_display_name(&path_str);
+                                    view()
+                                        .w_full()
+                                        .px_3()
+                                        .py_2()
+                                        .rounded(px(8.0))
+                                        .bg(move || theme().muted.opacity(0.45))
+                                        .border_1()
+                                        .border_color(move || theme().border.opacity(0.6))
+                                        .flex_row()
+                                        .items_center()
+                                        .gap_2p5()
+                                        .child(if is_dir {
+                                            folder_icon(16.0).into_element()
+                                        } else {
+                                            file_icon(16.0).into_element()
+                                        })
+                                        .child(
+                                            view()
+                                                .flex_1()
+                                                .min_w(px(0.0))
+                                                .flex_col()
+                                                .gap_0p5()
+                                                .child(
+                                                    view()
+                                                        .flex_row()
+                                                        .items_center()
+                                                        .gap_2()
+                                                        .child(
+                                                            text(name)
+                                                                .text_sm()
+                                                                .font_weight(FontWeight::MEDIUM)
+                                                                .number_of_lines(1)
+                                                                .text_color(move || {
+                                                                    theme().foreground
+                                                                }),
+                                                        )
+                                                        .child(when(
+                                                            move || !exists,
+                                                            move || {
+                                                                text("已失效")
+                                                                    .text_size(px(10.0))
+                                                                    .text_color(move || {
+                                                                        theme().destructive
+                                                                    })
+                                                            },
+                                                        )),
+                                                )
+                                                .child(
+                                                    text(path_str)
+                                                        .text_xs()
+                                                        .number_of_lines(1)
+                                                        .text_color(move || {
+                                                            theme().muted_foreground
+                                                        }),
+                                                ),
+                                        )
+                                }),
+                            ),
+                        )
+                        .into_element()
+                }
+                ClipboardKind::Text => {
                     let target_id = item.id;
                     let cached = preview_cache.with(|entry| {
                         entry
@@ -574,6 +694,29 @@ where
                     },
                     move || image_icon(13.0),
                 ))
+                .child(when(
+                    move || {
+                        item.with(|i| {
+                            i.as_ref().is_some_and(|x| {
+                                x.kind == ClipboardKind::Files
+                                    && x.line_count == 1
+                                    && x.meta == "folder"
+                            })
+                        })
+                    },
+                    move || folder_icon(13.0),
+                ))
+                .child(when(
+                    move || {
+                        item.with(|i| {
+                            i.as_ref().is_some_and(|x| {
+                                x.kind == ClipboardKind::Files
+                                    && !(x.line_count == 1 && x.meta == "folder")
+                            })
+                        })
+                    },
+                    move || file_icon(13.0),
+                ))
                 .child(
                     text(move || {
                         item.with(|i| {
@@ -601,7 +744,17 @@ where
                                 format_byte_size(x.byte_len),
                                 format_relative_time(x.updated_at)
                             )),
-                            ClipboardKind::Text | ClipboardKind::Files => SharedString::from(format!(
+                            ClipboardKind::Files => SharedString::from(format!(
+                                "{} · {} 项 · {}",
+                                if x.line_count == 1 && x.meta == "folder" {
+                                    "文件夹"
+                                } else {
+                                    "文件"
+                                },
+                                x.line_count,
+                                format_relative_time(x.updated_at)
+                            )),
+                            ClipboardKind::Text => SharedString::from(format!(
                                 "{} 字符 · {}",
                                 x.char_len,
                                 format_relative_time(x.updated_at)
