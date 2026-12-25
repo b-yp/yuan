@@ -15,6 +15,7 @@ pub fn render_clipboard_settings<F1, F2, F3, F4>(
     max_items: Signal<usize>,
     item_count: Memo<usize>,
     db_path_label: String,
+    assets_dir_label: String,
     on_toggle_enabled: F1,
     on_toggle_auto_paste: F2,
     on_change_max_items: F3,
@@ -118,6 +119,7 @@ where
                     )
                     .into_element(),
                     info_row("数据库路径", db_path_label, true).into_element(),
+                    info_row("图片附件目录", assets_dir_label, true).into_element(),
                     setting_row("清理历史", Some("收藏记录可单独保留"), clear_buttons, false)
                         .into_element(),
                 ]))

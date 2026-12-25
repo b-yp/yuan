@@ -4,13 +4,16 @@ use std::rc::Rc;
 
 use nsh_base::{button, input, theme};
 use nsh_core::desktop::{WindowAttributes, WindowKind, WindowPosition};
+use nsh_core::element::{ImageSrc, image};
 use nsh_core::element::desktop::{WindowRef, current_window, window as app_window};
 use nsh_core::prelude::*;
 
-use crate::ui::{copy_icon, search_icon, star_icon, status_bar, trash_icon};
+use crate::ui::{copy_icon, image_icon, search_icon, star_icon, status_bar, trash_icon};
 
 use super::ClipboardTab;
-use super::store::{ClipboardItem, format_relative_time};
+use super::store::{
+    ClipboardItem, ClipboardKind, ClipboardStore, format_byte_size, format_relative_time,
+};
 
 /// 构建独立剪贴板历史弹窗。
 #[allow(clippy::too_many_arguments)]
@@ -22,6 +25,8 @@ pub fn clipboard_window(
     selected_index: Signal<usize>,
     active_tab: Signal<ClipboardTab>,
     auto_paste: Signal<bool>,
+    store: Option<ClipboardStore>,
+    owner: Owner,
     on_close: Rc<dyn Fn()>,
     on_apply: Rc<dyn Fn(&ClipboardItem)>,
     on_toggle_pin: Rc<dyn Fn(i64)>,
@@ -54,6 +59,8 @@ pub fn clipboard_window(
                 selected_index,
                 active_tab,
                 auto_paste,
+                store.clone(),
+                owner,
                 Rc::clone(&on_close),
                 Rc::clone(&on_apply),
                 Rc::clone(&on_toggle_pin),
@@ -71,12 +78,15 @@ fn clipboard_panel(
     selected_index: Signal<usize>,
     active_tab: Signal<ClipboardTab>,
     auto_paste: Signal<bool>,
+    store: Option<ClipboardStore>,
+    owner: Owner,
     on_close: Rc<dyn Fn()>,
     on_apply: Rc<dyn Fn(&ClipboardItem)>,
     on_toggle_pin: Rc<dyn Fn(i64)>,
     on_delete: Rc<dyn Fn(i64)>,
 ) -> impl IntoElement {
     let list_ref = element_ref();
+    let preview_cache = signal(None::<(i64, String)>);
 
     let favorite_count = computed(move || {
         if !open.get() {
@@ -85,8 +95,8 @@ fn clipboard_panel(
         items.with(|all| all.iter().filter(|item| item.pinned).count())
     });
 
-    // 窗口关闭时直接返回空列表，不做搜索过滤计算。
-    let filtered_items = computed(move || {
+    // 仅返回匹配项在 `items` 中的下标，避免搜索时克隆整批记录或反复扫描大文本。
+    let filtered_indices = computed(move || {
         if !open.get() {
             return Vec::new();
         }
@@ -94,35 +104,46 @@ fn clipboard_panel(
         let q = query.get();
         let trimmed = q.trim();
         items.with(|all| {
-            let iter = all
-                .iter()
-                .filter(|item| tab == ClipboardTab::All || item.pinned);
             if trimmed.is_empty() {
-                return iter.cloned().collect();
+                return all
+                    .iter()
+                    .enumerate()
+                    .filter_map(|(idx, item)| {
+                        (tab == ClipboardTab::All || item.pinned).then_some(idx)
+                    })
+                    .collect();
             }
             let needle = trimmed.to_lowercase();
-            iter.filter(|item| {
-                item.preview.to_lowercase().contains(&needle)
-                    || item.content.to_lowercase().contains(&needle)
-            })
-            .cloned()
-            .collect()
+            all.iter()
+                .enumerate()
+                .filter_map(|(idx, item)| {
+                    if tab == ClipboardTab::Favorites && !item.pinned {
+                        return None;
+                    }
+                    let hit = item.preview_lower.contains(&needle)
+                        || (item.kind == ClipboardKind::Image
+                            && ("image".contains(&needle)
+                                || "图片".contains(&needle)
+                                || item.meta.to_lowercase().contains(&needle)));
+                    hit.then_some(idx)
+                })
+                .collect()
         })
     });
 
     let active_item = computed(move || {
-        filtered_items.with(|list| {
-            if list.is_empty() {
-                None
-            } else {
-                let idx = selected_index.get().min(list.len() - 1);
-                Some(list[idx].clone())
+        filtered_indices.with(|indices| {
+            if indices.is_empty() {
+                return None;
             }
+            let pos = selected_index.get().min(indices.len() - 1);
+            let idx = indices[pos];
+            items.with(|all| all.get(idx).cloned())
         })
     });
 
     let move_selection = move |delta: isize| {
-        let count = filtered_items.with(Vec::len);
+        let count = filtered_indices.with(Vec::len);
         if count == 0 {
             selected_index.set(0);
             return;
@@ -274,30 +295,35 @@ fn clipboard_panel(
         .flex_col()
         .child(
             list(
-                move || filtered_items.with(Vec::len),
+                move || filtered_indices.with(Vec::len),
                 move |at| {
                     let on_apply_row = Rc::clone(&on_apply_list);
                     let row_item = computed(move || {
-                        filtered_items.with(|list| list.get(at.index()).cloned())
+                        filtered_indices.with(|indices| {
+                            let idx = *indices.get(at.index())?;
+                            items.with(|all| all.get(idx).cloned())
+                        })
                     });
                     let is_selected = move || selected_index.get() == at.index();
-                    clipboard_row(
-                        row_item,
-                        is_selected,
-                        move || {
-                            selected_index.set(at.index());
-                            if let Some(item) = row_item.get_untracked() {
-                                on_apply_row(&item);
-                            }
-                        },
-                    )
+                    clipboard_row(row_item, is_selected, move || {
+                        selected_index.set(at.index());
+                        if let Some(item) = row_item.get_untracked() {
+                            on_apply_row(&item);
+                        }
+                    })
                 },
             )
             .keys(move || {
-                filtered_items.with(|list| {
-                    list.iter()
-                        .map(|item| SharedString::from(item.id.to_string()))
-                        .collect::<Vec<_>>()
+                filtered_indices.with(|indices| {
+                    items.with(|all| {
+                        indices
+                            .iter()
+                            .filter_map(|&idx| {
+                                all.get(idx)
+                                    .map(|item| SharedString::from(item.id.to_string()))
+                            })
+                            .collect::<Vec<_>>()
+                    })
                 })
             })
             .estimated_item_size(px(52.0))
@@ -336,13 +362,82 @@ fn clipboard_panel(
             let on_copy_cb = Rc::clone(&on_apply_preview);
             let on_del_cb = Rc::clone(&on_delete_preview);
             let pinned = item.pinned;
-            let meta = format!(
-                "{} 字符 · {} 行 · {}",
-                item.char_len,
-                item.line_count,
-                format_relative_time(item.updated_at)
-            );
-            let full_content = item.content.clone();
+            let meta = match item.kind {
+                ClipboardKind::Image => {
+                    let dim = if item.width > 0 && item.height > 0 {
+                        format!("{}×{}", item.width, item.height)
+                    } else {
+                        "未知尺寸".to_owned()
+                    };
+                    format!(
+                        "图片 · {dim} · {} · {}",
+                        format_byte_size(item.byte_len),
+                        format_relative_time(item.updated_at)
+                    )
+                }
+                ClipboardKind::Text | ClipboardKind::Files => format!(
+                    "{} 字符 · {} 行 · {}",
+                    item.char_len,
+                    item.line_count,
+                    format_relative_time(item.updated_at)
+                ),
+            };
+            let preview_body = match item.kind {
+                ClipboardKind::Image => {
+                    let asset = item.asset_path.clone().unwrap_or_default();
+                    let src = ImageSrc::from(path_to_file_uri(&asset));
+                    view()
+                        .flex_1()
+                        .w_full()
+                        .p_4()
+                        .items_center()
+                        .justify_center()
+                        .child(
+                            image(src)
+                                .w_full()
+                                .h_full()
+                                .rounded(px(8.0))
+                                .object_fit(ResizeMode::Contain),
+                        )
+                        .into_element()
+                }
+                ClipboardKind::Text | ClipboardKind::Files => {
+                    let target_id = item.id;
+                    let cached = preview_cache.with(|entry| {
+                        entry
+                            .as_ref()
+                            .filter(|(id, _)| *id == target_id)
+                            .map(|(_, text)| text.clone())
+                    });
+                    let display_text = if let Some(text_value) = cached {
+                        text_value
+                    } else {
+                        if let Some(s) = store.clone() {
+                            owner.run(|| {
+                                spawn(async move {
+                                    if let Ok(Ok(Some(full_text))) =
+                                        blocking(move || s.get_content(target_id)).await
+                                    {
+                                        preview_cache.set(Some((target_id, full_text)));
+                                    }
+                                });
+                            });
+                        }
+                        item.preview.to_string()
+                    };
+                    scroll()
+                        .flex_1()
+                        .w_full()
+                        .child(
+                            view().w_full().p_4().child(
+                                text(display_text)
+                                    .text_sm()
+                                    .text_color(move || theme().foreground),
+                            ),
+                        )
+                        .into_element()
+                }
+            };
 
             view()
                 .flex_1()
@@ -382,15 +477,7 @@ fn clipboard_panel(
                                 })),
                         ),
                 )
-                .child(
-                    scroll().flex_1().w_full().child(
-                        view().w_full().p_4().child(
-                            text(full_content)
-                                .text_sm()
-                                .text_color(move || theme().foreground),
-                        ),
-                    ),
-                )
+                .child(preview_body)
                 .into_element()
         }));
 
@@ -427,7 +514,7 @@ fn clipboard_panel(
         .child(body)
         .child(status_bar(
             move || {
-                let count = filtered_items.with(Vec::len);
+                let count = filtered_indices.with(Vec::len);
                 let has_query = query.with(|q| !q.trim().is_empty());
                 if has_query {
                     SharedString::from(format!("匹配 {count} 条记录"))
@@ -478,6 +565,15 @@ where
                     move || item.with(|i| i.as_ref().is_some_and(|x| x.pinned)),
                     move || star_icon(11.0, true),
                 ))
+                .child(when(
+                    move || {
+                        item.with(|i| {
+                            i.as_ref()
+                                .is_some_and(|x| x.kind == ClipboardKind::Image)
+                        })
+                    },
+                    move || image_icon(13.0),
+                ))
                 .child(
                     text(move || {
                         item.with(|i| {
@@ -498,12 +594,18 @@ where
             text(move || {
                 item.with(|i| {
                     i.as_ref()
-                        .map(|x| {
-                            SharedString::from(format!(
+                        .map(|x| match x.kind {
+                            ClipboardKind::Image => SharedString::from(format!(
+                                "{} · {} · {}",
+                                x.meta.to_uppercase(),
+                                format_byte_size(x.byte_len),
+                                format_relative_time(x.updated_at)
+                            )),
+                            ClipboardKind::Text | ClipboardKind::Files => SharedString::from(format!(
                                 "{} 字符 · {}",
                                 x.char_len,
                                 format_relative_time(x.updated_at)
-                            ))
+                            )),
                         })
                         .unwrap_or_default()
                 })
@@ -534,6 +636,22 @@ where
         .active(|s| s.opacity(0.8))
         .focus_visible(|s| s.outline(px(2.0)).outline_color(move || theme().ring))
         .child(icon)
+}
+
+/// 将本地文件路径转换为 `ImageSrc` 可加载的 `file://` URI。
+fn path_to_file_uri(path: &str) -> String {
+    if path.is_empty() {
+        return String::new();
+    }
+    if path.starts_with("file://") {
+        return path.to_owned();
+    }
+    let normalized = path.replace('\\', "/");
+    if normalized.starts_with('/') {
+        format!("file://{normalized}")
+    } else {
+        format!("file:///{normalized}")
+    }
 }
 
 fn tab_button<F1, F2, F3>(label: F1, active: F2, on_press: F3) -> impl IntoElement

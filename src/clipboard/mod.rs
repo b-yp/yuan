@@ -19,14 +19,17 @@ use nsh_core::storage::Storage;
 use crate::extensions::Extension;
 use crate::ui::clipboard_icon;
 
-use self::store::{ClipboardItem, ClipboardStore};
+use self::platform::CapturedClipboard;
+use self::store::{ClipboardItem, ClipboardKind, ClipboardStore};
 
 const STORAGE_KEY_ENABLED: &str = "ext_clipboard_enabled";
 const STORAGE_KEY_AUTO_PASTE: &str = "ext_clipboard_auto_paste";
 const STORAGE_KEY_MAX_ITEMS: &str = "ext_clipboard_max_items";
 
 /// 单条纯文本最大字节数（1 MiB），防止误复制超大日志影响性能与内存。
-const DEFAULT_MAX_BYTES: usize = 1024 * 1024;
+const DEFAULT_MAX_TEXT_BYTES: usize = 1024 * 1024;
+/// 单张图片最大字节数（16 MiB），按哈希去重落盘。
+const DEFAULT_MAX_IMAGE_BYTES: usize = 16 * 1024 * 1024;
 const DEFAULT_MAX_ITEMS: usize = 200;
 const WATCH_INTERVAL_MS: u64 = 250;
 
@@ -178,8 +181,26 @@ impl ClipboardExtension {
                 let limit = max_items.get_untracked();
                 let store_bg = store.clone();
                 let result = blocking(move || {
-                    let text = platform::read_clipboard_text()?;
-                    let recorded = store_bg.record_text(&text, limit, DEFAULT_MAX_BYTES).ok()??;
+                    let captured = platform::read_clipboard()?;
+                    let recorded = match captured {
+                        CapturedClipboard::Text(text) => {
+                            store_bg.record_text(&text, limit, DEFAULT_MAX_TEXT_BYTES)
+                        }
+                        CapturedClipboard::Image {
+                            bytes,
+                            ext,
+                            width,
+                            height,
+                        } => store_bg.record_image(
+                            &bytes,
+                            ext,
+                            width,
+                            height,
+                            limit,
+                            DEFAULT_MAX_IMAGE_BYTES,
+                        ),
+                    }
+                    .ok()??;
                     let list = store_bg.list_recent(limit).ok()?;
                     Some((recorded.id, list))
                 })
@@ -240,7 +261,9 @@ impl ClipboardExtension {
     }
 
     fn apply_item(&self, item: &ClipboardItem) {
-        let content = item.content.clone();
+        let kind = item.kind;
+        let asset_path = item.asset_path.clone();
+        let meta = item.meta.clone();
         let item_id = item.id;
         let target_hwnd = self.prev_window.get_untracked();
         let should_paste = self.auto_paste.get_untracked();
@@ -255,7 +278,29 @@ impl ClipboardExtension {
         self.owner.run(|| {
             spawn(async move {
                 let write_result = blocking(move || {
-                    let seq = platform::write_clipboard_text(&content)?;
+                    let seq = match kind {
+                        ClipboardKind::Image => {
+                            let path = asset_path
+                                .as_deref()
+                                .ok_or_else(|| "图片附件路径缺失".to_owned())?;
+                            let ext = if meta.is_empty() { "png" } else { meta.as_str() };
+                            // 仅 PNG/BMP 需要读取图片字节写入像素格式；其他格式直接走 CF_HDROP 文件引用，跳过多余读盘。
+                            if ext.eq_ignore_ascii_case("png") || ext.eq_ignore_ascii_case("bmp") {
+                                let bytes = std::fs::read(path)
+                                    .map_err(|err| format!("读取图片附件失败：{err}"))?;
+                                platform::write_clipboard_image(&bytes, ext, path)?
+                            } else {
+                                platform::write_clipboard_image(&[], ext, path)?
+                            }
+                        }
+                        ClipboardKind::Text | ClipboardKind::Files => {
+                            let text = store
+                                .as_ref()
+                                .and_then(|s| s.get_content(item_id).ok().flatten())
+                                .ok_or_else(|| "未找到剪贴板记录正文".to_owned())?;
+                            platform::write_clipboard_text(&text)?
+                        }
+                    };
                     if let Some(s) = &store {
                         let _ = s.touch_item(item_id);
                         let list = s.list_recent(limit).ok();
@@ -371,6 +416,7 @@ impl Extension for ClipboardExtension {
             "jianqieban".to_owned(),
             "剪贴板".to_owned(),
             "历史".to_owned(),
+            "图片".to_owned(),
         ]
     }
 
@@ -418,6 +464,8 @@ impl Extension for ClipboardExtension {
         let ext_apply = self.clone();
         let ext_pin = self.clone();
         let ext_del = self.clone();
+        let store_for_preview = self.store.clone();
+        let owner = self.owner;
 
         Some(
             window::clipboard_window(
@@ -428,6 +476,8 @@ impl Extension for ClipboardExtension {
                 self.selected_index,
                 self.active_tab,
                 self.auto_paste,
+                store_for_preview,
+                owner,
                 Rc::new(move || ext_close.hide_window()),
                 Rc::new(move |item| ext_apply.apply_item(item)),
                 Rc::new(move |id| ext_pin.toggle_pin(id)),
@@ -456,6 +506,11 @@ impl Extension for ClipboardExtension {
             .as_ref()
             .map(|s| s.db_path().display().to_string())
             .unwrap_or_else(|| "数据库初始化失败".to_owned());
+        let assets_dir_label = self
+            .store
+            .as_ref()
+            .map(|s| s.assets_dir().display().to_string())
+            .unwrap_or_else(|| "附件目录不可用".to_owned());
         let ext_prune = self.clone();
         let ext_clear = self.clone();
 
@@ -465,6 +520,7 @@ impl Extension for ClipboardExtension {
             max_items,
             item_count,
             db_path_label,
+            assets_dir_label,
             move |next| {
                 enabled.set(next);
                 save_enabled(next);

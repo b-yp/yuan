@@ -14,8 +14,8 @@ pub use button::{logo_button, sidebar_nav_item};
 pub use card::{info_row, link_row, section_title, setting_row, settings_card};
 pub use icons::{
     about_icon, app_icon, brand_logo, clipboard_icon, command_icon, copy_icon, edit_icon,
-    extension_icon, file_icon, folder_icon, general_icon, keyboard_icon, link_icon, pin_icon,
-    quick_entry_icon, rotate_ccw_icon, search_icon, star_icon, trash_icon, upload_icon,
+    extension_icon, file_icon, folder_icon, general_icon, image_icon, keyboard_icon, link_icon,
+    pin_icon, quick_entry_icon, rotate_ccw_icon, search_icon, star_icon, trash_icon, upload_icon,
 };
 pub use list_item::app_row;
 pub use segmented::segmented_control;
