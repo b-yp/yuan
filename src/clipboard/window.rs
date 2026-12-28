@@ -9,8 +9,8 @@ use nsh_core::element::desktop::{WindowRef, current_window, window as app_window
 use nsh_core::prelude::*;
 
 use crate::ui::{
-    check_icon, chevron_down_icon, clipboard_icon, copy_icon, file_icon, folder_icon, image_icon,
-    search_icon, star_icon, status_bar, text_icon, trash_icon,
+    check_icon, chevron_down_icon, clipboard_icon, copy_icon, file_icon, files_icon, folder_icon,
+    image_icon, search_icon, star_icon, status_bar, text_icon, trash_icon,
 };
 
 use super::ClipboardTab;
@@ -1045,43 +1045,63 @@ where
                 .w_full()
                 .flex_row()
                 .items_center()
-                .gap_1p5()
-                .child(when(
-                    move || item.with(|i| i.as_ref().is_some_and(|x| x.pinned)),
-                    move || star_icon(11.0, true),
-                ))
-                .child(when(
-                    move || {
-                        item.with(|i| {
-                            i.as_ref()
-                                .is_some_and(|x| x.kind == ClipboardKind::Image)
-                        })
-                    },
-                    move || image_icon(13.0),
-                ))
-                .child(when(
-                    move || {
-                        item.with(|i| {
-                            i.as_ref().is_some_and(|x| {
-                                x.kind == ClipboardKind::Files
-                                    && x.line_count == 1
-                                    && x.meta == "folder"
-                            })
-                        })
-                    },
-                    move || folder_icon(13.0),
-                ))
-                .child(when(
-                    move || {
-                        item.with(|i| {
-                            i.as_ref().is_some_and(|x| {
-                                x.kind == ClipboardKind::Files
-                                    && !(x.line_count == 1 && x.meta == "folder")
-                            })
-                        })
-                    },
-                    move || file_icon(13.0),
-                ))
+                .gap_2()
+                .child(
+                    view()
+                        .size(px(16.0))
+                        .items_center()
+                        .justify_center()
+                        .child(when(
+                            move || {
+                                item.with(|i| {
+                                    i.as_ref().is_some_and(|x| x.kind == ClipboardKind::Text)
+                                })
+                            },
+                            move || text_icon(14.0),
+                        ))
+                        .child(when(
+                            move || {
+                                item.with(|i| {
+                                    i.as_ref().is_some_and(|x| x.kind == ClipboardKind::Image)
+                                })
+                            },
+                            move || image_icon(14.0),
+                        ))
+                        .child(when(
+                            move || {
+                                item.with(|i| {
+                                    i.as_ref().is_some_and(|x| {
+                                        x.kind == ClipboardKind::Files
+                                            && x.line_count == 1
+                                            && x.meta == "folder"
+                                    })
+                                })
+                            },
+                            move || folder_icon(14.0),
+                        ))
+                        .child(when(
+                            move || {
+                                item.with(|i| {
+                                    i.as_ref().is_some_and(|x| {
+                                        x.kind == ClipboardKind::Files && x.line_count > 1
+                                    })
+                                })
+                            },
+                            move || files_icon(14.0),
+                        ))
+                        .child(when(
+                            move || {
+                                item.with(|i| {
+                                    i.as_ref().is_some_and(|x| {
+                                        x.kind == ClipboardKind::Files
+                                            && x.line_count == 1
+                                            && x.meta != "folder"
+                                    })
+                                })
+                            },
+                            move || file_icon(14.0),
+                        )),
+                )
                 .child(
                     text(move || {
                         item.with(|i| {
@@ -1096,7 +1116,11 @@ where
                     .font_weight(FontWeight::MEDIUM)
                     .number_of_lines(1)
                     .text_color(move || theme().foreground),
-                ),
+                )
+                .child(when(
+                    move || item.with(|i| i.as_ref().is_some_and(|x| x.pinned)),
+                    move || star_icon(11.0, true),
+                )),
         )
         .child(
             text(move || {
