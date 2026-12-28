@@ -601,7 +601,7 @@ fn clipboard_panel(
                     })
                 })
             })
-            .estimated_item_size(px(48.0))
+            .estimated_item_size(px(36.0))
             .row_gap(px(2.0))
             .empty(empty_list())
             .element_ref(&list_ref)
@@ -1028,13 +1028,13 @@ where
 {
     button()
         .on_press(on_activate)
-        .h(px(52.0))
+        .h(px(36.0))
         .w_full()
         .px_2p5()
-        .flex_col()
-        .justify_center()
-        .gap_0p5()
-        .rounded(px(8.0))
+        .flex_row()
+        .items_center()
+        .gap_2()
+        .rounded(px(7.0))
         .transition_colors()
         .hover(|s| s.bg(move || theme().accent.opacity(0.6)))
         .active(|s| s.opacity(0.8))
@@ -1042,120 +1042,79 @@ where
         .style_when(selected, |s| s.bg(move || theme().accent))
         .child(
             view()
-                .w_full()
-                .flex_row()
+                .size(px(16.0))
                 .items_center()
-                .gap_2()
-                .child(
-                    view()
-                        .size(px(16.0))
-                        .items_center()
-                        .justify_center()
-                        .child(when(
-                            move || {
-                                item.with(|i| {
-                                    i.as_ref().is_some_and(|x| x.kind == ClipboardKind::Text)
-                                })
-                            },
-                            move || text_icon(14.0),
-                        ))
-                        .child(when(
-                            move || {
-                                item.with(|i| {
-                                    i.as_ref().is_some_and(|x| x.kind == ClipboardKind::Image)
-                                })
-                            },
-                            move || image_icon(14.0),
-                        ))
-                        .child(when(
-                            move || {
-                                item.with(|i| {
-                                    i.as_ref().is_some_and(|x| {
-                                        x.kind == ClipboardKind::Files
-                                            && x.line_count == 1
-                                            && x.meta == "folder"
-                                    })
-                                })
-                            },
-                            move || folder_icon(14.0),
-                        ))
-                        .child(when(
-                            move || {
-                                item.with(|i| {
-                                    i.as_ref().is_some_and(|x| {
-                                        x.kind == ClipboardKind::Files && x.line_count > 1
-                                    })
-                                })
-                            },
-                            move || files_icon(14.0),
-                        ))
-                        .child(when(
-                            move || {
-                                item.with(|i| {
-                                    i.as_ref().is_some_and(|x| {
-                                        x.kind == ClipboardKind::Files
-                                            && x.line_count == 1
-                                            && x.meta != "folder"
-                                    })
-                                })
-                            },
-                            move || file_icon(14.0),
-                        )),
-                )
-                .child(
-                    text(move || {
-                        item.with(|i| {
-                            i.as_ref()
-                                .map(|x| x.preview.clone())
-                                .unwrap_or_default()
-                        })
-                    })
-                    .flex_1()
-                    .min_w(px(0.0))
-                    .text_sm()
-                    .font_weight(FontWeight::MEDIUM)
-                    .number_of_lines(1)
-                    .text_color(move || theme().foreground),
-                )
+                .justify_center()
                 .child(when(
-                    move || item.with(|i| i.as_ref().is_some_and(|x| x.pinned)),
-                    move || star_icon(11.0, true),
+                    move || {
+                        item.with(|i| {
+                            i.as_ref().is_some_and(|x| x.kind == ClipboardKind::Text)
+                        })
+                    },
+                    move || text_icon(14.0),
+                ))
+                .child(when(
+                    move || {
+                        item.with(|i| {
+                            i.as_ref().is_some_and(|x| x.kind == ClipboardKind::Image)
+                        })
+                    },
+                    move || image_icon(14.0),
+                ))
+                .child(when(
+                    move || {
+                        item.with(|i| {
+                            i.as_ref().is_some_and(|x| {
+                                x.kind == ClipboardKind::Files
+                                    && x.line_count == 1
+                                    && x.meta == "folder"
+                            })
+                        })
+                    },
+                    move || folder_icon(14.0),
+                ))
+                .child(when(
+                    move || {
+                        item.with(|i| {
+                            i.as_ref().is_some_and(|x| {
+                                x.kind == ClipboardKind::Files && x.line_count > 1
+                            })
+                        })
+                    },
+                    move || files_icon(14.0),
+                ))
+                .child(when(
+                    move || {
+                        item.with(|i| {
+                            i.as_ref().is_some_and(|x| {
+                                x.kind == ClipboardKind::Files
+                                    && x.line_count == 1
+                                    && x.meta != "folder"
+                            })
+                        })
+                    },
+                    move || file_icon(14.0),
                 )),
         )
         .child(
             text(move || {
                 item.with(|i| {
                     i.as_ref()
-                        .map(|x| match x.kind {
-                            ClipboardKind::Image => SharedString::from(format!(
-                                "{} · {} · {}",
-                                x.meta.to_uppercase(),
-                                format_byte_size(x.byte_len),
-                                format_relative_time(x.updated_at)
-                            )),
-                            ClipboardKind::Files => SharedString::from(format!(
-                                "{} · {} 项 · {}",
-                                if x.line_count == 1 && x.meta == "folder" {
-                                    "文件夹"
-                                } else {
-                                    "文件"
-                                },
-                                x.line_count,
-                                format_relative_time(x.updated_at)
-                            )),
-                            ClipboardKind::Text => SharedString::from(format!(
-                                "{} 字符 · {}",
-                                x.char_len,
-                                format_relative_time(x.updated_at)
-                            )),
-                        })
+                        .map(|x| x.preview.clone())
                         .unwrap_or_default()
                 })
             })
-            .text_size(px(11.0))
+            .flex_1()
+            .min_w(px(0.0))
+            .text_sm()
+            .font_weight(FontWeight::MEDIUM)
             .number_of_lines(1)
-            .text_color(move || theme().muted_foreground),
+            .text_color(move || theme().foreground),
         )
+        .child(when(
+            move || item.with(|i| i.as_ref().is_some_and(|x| x.pinned)),
+            move || star_icon(11.0, true),
+        ))
 }
 
 fn action_icon_button<F>(
