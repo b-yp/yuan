@@ -318,19 +318,16 @@ where
                             move || active_tab.get() == SettingsTab::About,
                             about_page,
                         ))
-                        .child(when(
-                            move || matches!(active_tab.get(), SettingsTab::Extension(_)),
-                            move || {
-                                let ext_id = match active_tab.get() {
-                                    SettingsTab::Extension(id) => id,
-                                    _ => "",
-                                };
-                                ext_host
-                                    .find(ext_id)
-                                    .and_then(|ext| ext.render_settings())
-                                    .unwrap_or_else(|| view().into_element())
-                            },
-                        )),
+                        .children(ext_host.settings_extensions().into_iter().map(move |ext| {
+                            let tab = SettingsTab::Extension(ext.id());
+                            when(
+                                move || active_tab.get() == tab,
+                                move || {
+                                    ext.render_settings()
+                                        .unwrap_or_else(|| view().into_element())
+                                },
+                            )
+                        })),
                 )
             },
         ))
