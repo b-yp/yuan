@@ -54,6 +54,12 @@ const STAR_FILLED_SVG: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox
 
 const IMAGE_SVG: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2" ry="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/></svg>"#;
 
+const CHEVRON_DOWN_SVG: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>"#;
+
+const CHECK_SVG: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>"#;
+
+const TEXT_SVG: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M17 6.1H3"/><path d="M21 12.1H3"/><path d="M15.1 18H3"/></svg>"#;
+
 /// Search magnifier icon styled with muted foreground token.
 pub fn search_icon() -> Svg {
     svg(ImageSrc::svg_markup(SEARCH_SVG))
@@ -231,4 +237,25 @@ pub fn image_icon(size: f32) -> Svg {
     svg(ImageSrc::svg_markup(IMAGE_SVG))
         .size(px(size))
         .text_color(move || theme().primary)
+}
+
+/// 下拉箭头图标。
+pub fn chevron_down_icon(size: f32) -> Svg {
+    svg(ImageSrc::svg_markup(CHEVRON_DOWN_SVG))
+        .size(px(size))
+        .text_color(move || theme().muted_foreground)
+}
+
+/// 选中勾选图标。
+pub fn check_icon(size: f32) -> Svg {
+    svg(ImageSrc::svg_markup(CHECK_SVG))
+        .size(px(size))
+        .text_color(move || theme().primary)
+}
+
+/// 文本分类图标。
+pub fn text_icon(size: f32) -> Svg {
+    svg(ImageSrc::svg_markup(TEXT_SVG))
+        .size(px(size))
+        .text_color(move || theme().foreground)
 }

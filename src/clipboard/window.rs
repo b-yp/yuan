@@ -9,7 +9,8 @@ use nsh_core::element::desktop::{WindowRef, current_window, window as app_window
 use nsh_core::prelude::*;
 
 use crate::ui::{
-    copy_icon, file_icon, folder_icon, image_icon, search_icon, star_icon, status_bar, trash_icon,
+    check_icon, chevron_down_icon, clipboard_icon, copy_icon, file_icon, folder_icon, image_icon,
+    search_icon, star_icon, status_bar, text_icon, trash_icon,
 };
 
 use super::ClipboardTab;
@@ -94,12 +95,29 @@ fn clipboard_panel(
     let list_ref = element_ref();
     let preview_cache = signal(None::<(i64, String)>);
     let file_preview_cache = signal(None::<(i64, String, FilePreviewData)>);
+    let filter_open = signal(false);
 
-    let favorite_count = computed(move || {
+    let tab_counts = computed(move || {
         if !open.get() {
-            return 0usize;
+            return [0usize; 5];
         }
-        items.with(|all| all.iter().filter(|item| item.pinned).count())
+        items.with(|all| {
+            let mut text_count = 0usize;
+            let mut image_count = 0usize;
+            let mut file_count = 0usize;
+            let mut fav_count = 0usize;
+            for item in all {
+                match item.kind {
+                    ClipboardKind::Text => text_count += 1,
+                    ClipboardKind::Image => image_count += 1,
+                    ClipboardKind::Files => file_count += 1,
+                }
+                if item.pinned {
+                    fav_count += 1;
+                }
+            }
+            [all.len(), text_count, image_count, file_count, fav_count]
+        })
     });
 
     // 仅返回匹配项在 `items` 中的下标，避免搜索时克隆整批记录或反复扫描大文本。
@@ -115,16 +133,14 @@ fn clipboard_panel(
                 return all
                     .iter()
                     .enumerate()
-                    .filter_map(|(idx, item)| {
-                        (tab == ClipboardTab::All || item.pinned).then_some(idx)
-                    })
+                    .filter_map(|(idx, item)| tab.matches(item).then_some(idx))
                     .collect();
             }
             let needle = trimmed.to_lowercase();
             all.iter()
                 .enumerate()
                 .filter_map(|(idx, item)| {
-                    if tab == ClipboardTab::Favorites && !item.pinned {
+                    if !tab.matches(item) {
                         return None;
                     }
                     let hit = item.preview_lower.contains(&needle)
@@ -180,10 +196,7 @@ fn clipboard_panel(
     on_key_with("up", nav_options, move |_| move_selection(-1));
 
     let toggle_tab = move || {
-        let next = match active_tab.get_untracked() {
-            ClipboardTab::All => ClipboardTab::Favorites,
-            ClipboardTab::Favorites => ClipboardTab::All,
-        };
+        let next = active_tab.get_untracked().next();
         active_tab.set(next);
         selected_index.set(0);
     };
@@ -197,6 +210,10 @@ fn clipboard_panel(
 
     let on_apply_submit = Rc::clone(&on_apply);
     let apply_selected = move || {
+        if filter_open.get_untracked() {
+            filter_open.set(false);
+            return;
+        }
         if let Some(item) = active_item.get_untracked() {
             on_apply_submit(&item);
         }
@@ -208,39 +225,36 @@ fn clipboard_panel(
         .rounded(px(12.0))
         .windows_backdrop(nsh_core::WindowsBackdrop::default());
 
-    let tab_switcher = view()
+    let filter_trigger = button()
+        .on_press(move || {
+            filter_open.set(!filter_open.get_untracked());
+        })
         .h(px(28.0))
-        .p(px(2.0))
+        .px_2p5()
         .rounded(px(7.0))
         .border_1()
         .border_color(move || theme().border)
-        .bg(move || theme().muted.opacity(0.65))
+        .bg(move || {
+            if filter_open.get() || active_tab.get() != ClipboardTab::All {
+                theme().accent.opacity(0.65)
+            } else {
+                theme().muted.opacity(0.65)
+            }
+        })
         .flex_row()
         .items_center()
-        .gap(px(2.0))
-        .child(tab_button(
-            move || SharedString::from("全部"),
-            move || active_tab.get() == ClipboardTab::All,
-            move || {
-                active_tab.set(ClipboardTab::All);
-                selected_index.set(0);
-            },
-        ))
-        .child(tab_button(
-            move || {
-                let count = favorite_count.get();
-                if count == 0 {
-                    SharedString::from("收藏")
-                } else {
-                    SharedString::from(format!("收藏 {count}"))
-                }
-            },
-            move || active_tab.get() == ClipboardTab::Favorites,
-            move || {
-                active_tab.set(ClipboardTab::Favorites);
-                selected_index.set(0);
-            },
-        ));
+        .gap_1p5()
+        .transition_colors()
+        .hover(|s| s.bg(move || theme().accent.opacity(0.75)))
+        .active(|s| s.opacity(0.85))
+        .focus_visible(|s| s.outline(px(2.0)).outline_color(move || theme().ring))
+        .child(
+            text(move || SharedString::from(active_tab.get().label()))
+                .text_xs()
+                .font_weight(FontWeight::MEDIUM)
+                .text_color(move || theme().foreground),
+        )
+        .child(chevron_down_icon(13.0));
 
     let on_close_input = Rc::clone(&on_close);
     let search_bar = view()
@@ -256,6 +270,9 @@ fn clipboard_panel(
                 .auto_focus(true)
                 .placeholder(move || match active_tab.get() {
                     ClipboardTab::All => "搜索剪贴板历史...",
+                    ClipboardTab::Text => "搜索文本记录...",
+                    ClipboardTab::Image => "搜索图片记录...",
+                    ClipboardTab::Files => "搜索文件记录...",
                     ClipboardTab::Favorites => "搜索收藏记录...",
                 })
                 .placeholder_color(|| color(theme().muted_foreground))
@@ -269,14 +286,18 @@ fn clipboard_panel(
                 .on_submit(move |_: &str| apply_selected())
                 .on_key_press(move |key: &str| {
                     if key == "Escape" {
-                        on_close_input();
+                        if filter_open.get_untracked() {
+                            filter_open.set(false);
+                        } else {
+                            on_close_input();
+                        }
                     }
                 })
                 .text_size(px(16.0))
                 .text_color(move || theme().foreground)
                 .w_full(),
         )
-        .child(tab_switcher);
+        .child(filter_trigger);
 
     let empty_list = move || {
         view()
@@ -288,10 +309,14 @@ fn clipboard_panel(
                 text(move || {
                     if !query.with(|q| q.trim().is_empty()) {
                         SharedString::from("未找到匹配记录")
-                    } else if active_tab.get() == ClipboardTab::Favorites {
-                        SharedString::from("暂无收藏记录")
                     } else {
-                        SharedString::from("暂无剪贴板记录")
+                        match active_tab.get() {
+                            ClipboardTab::All => SharedString::from("暂无剪贴板记录"),
+                            ClipboardTab::Text => SharedString::from("暂无文本记录"),
+                            ClipboardTab::Image => SharedString::from("暂无图片记录"),
+                            ClipboardTab::Files => SharedString::from("暂无文件记录"),
+                            ClipboardTab::Favorites => SharedString::from("暂无收藏记录"),
+                        }
                     }
                 })
                 .text_sm()
@@ -645,6 +670,42 @@ fn clipboard_panel(
         .child(view().w(px(1.0)).h_full().bg(move || theme().border))
         .child(preview_pane);
 
+    let filter_menu = when(
+        move || filter_open.get(),
+        move || {
+            view()
+                .absolute()
+                .inset_0()
+                .child(
+                    button()
+                        .absolute()
+                        .inset_0()
+                        .on_press(move || filter_open.set(false)),
+                )
+                .child(
+                    view()
+                        .absolute()
+                        .top(px(46.0))
+                        .right(px(16.0))
+                        .w(px(148.0))
+                        .p_1()
+                        .rounded(px(9.0))
+                        .bg(move || theme().popover)
+                        .border_1()
+                        .border_color(move || theme().border)
+                        .flex_col()
+                        .gap(px(2.0))
+                        .children(ClipboardTab::ALL.into_iter().enumerate().map(|(idx, tab)| {
+                            filter_menu_item(tab, tab_counts, idx, active_tab, move || {
+                                active_tab.set(tab);
+                                selected_index.set(0);
+                                filter_open.set(false);
+                            })
+                        })),
+                )
+        },
+    );
+
     let on_close_key = Rc::clone(&on_close);
     let on_delete_key = Rc::clone(&on_delete);
     view()
@@ -658,8 +719,13 @@ fn clipboard_panel(
         .child(backdrop_layer)
         .on_key_down(move |event: &nsh_core::KeyEvent| {
             if event.key == "Escape" {
-                on_close_key();
+                if filter_open.get_untracked() {
+                    filter_open.set(false);
+                } else {
+                    on_close_key();
+                }
             } else if event.key == "Delete"
+                && !filter_open.get_untracked()
                 && let Some(item) = active_item.get_untracked()
             {
                 on_delete_key(item.id);
@@ -668,6 +734,7 @@ fn clipboard_panel(
         .child(search_bar)
         .child(view().h(px(1.0)).w_full().bg(move || theme().border))
         .child(body)
+        .child(filter_menu)
         .child(status_bar(
             move || {
                 let count = filtered_indices.with(Vec::len);
@@ -1019,34 +1086,65 @@ fn render_single_file_preview(path_str: String, data: Option<FilePreviewData>) -
         .child(body)
 }
 
-fn tab_button<F1, F2, F3>(label: F1, active: F2, on_press: F3) -> impl IntoElement
+fn filter_menu_item<F>(
+    tab: ClipboardTab,
+    tab_counts: Memo<[usize; 5]>,
+    count_index: usize,
+    active_tab: Signal<ClipboardTab>,
+    on_select: F,
+) -> impl IntoElement
 where
-    F1: Fn() -> SharedString + 'static,
-    F2: Fn() -> bool + Copy + 'static,
-    F3: Fn() + 'static,
+    F: Fn() + 'static,
 {
+    let is_active = move || active_tab.get() == tab;
+    let icon: AnyElement = match tab {
+        ClipboardTab::All => clipboard_icon(13.0).into_element(),
+        ClipboardTab::Text => text_icon(13.0).into_element(),
+        ClipboardTab::Image => image_icon(13.0).into_element(),
+        ClipboardTab::Files => file_icon(13.0).into_element(),
+        ClipboardTab::Favorites => star_icon(13.0, true).into_element(),
+    };
+
     button()
-        .on_press(on_press)
-        .h(px(22.0))
-        .px_2p5()
-        .rounded(px(5.0))
+        .on_press(on_select)
+        .h(px(30.0))
+        .w_full()
+        .px_2()
+        .rounded(px(6.0))
+        .flex_row()
         .items_center()
-        .justify_center()
+        .justify_between()
         .transition_colors()
-        .style_when(active, |s| s.bg(move || theme().background))
-        .hover(|s| s.bg(move || theme().accent.opacity(0.5)))
+        .style_when(is_active, |s| s.bg(move || theme().accent.opacity(0.65)))
+        .hover(|s| s.bg(move || theme().accent))
         .active(|s| s.opacity(0.85))
         .focus_visible(|s| s.outline(px(2.0)).outline_color(move || theme().ring))
         .child(
-            text(label)
-                .text_xs()
-                .font_weight(FontWeight::MEDIUM)
-                .text_color(move || {
-                    if active() {
-                        theme().foreground
-                    } else {
-                        theme().muted_foreground
-                    }
-                }),
+            view()
+                .flex_row()
+                .items_center()
+                .gap_2()
+                .child(icon)
+                .child(
+                    text(tab.label())
+                        .text_xs()
+                        .font_weight(FontWeight::MEDIUM)
+                        .text_color(move || theme().foreground),
+                ),
+        )
+        .child(
+            view()
+                .flex_row()
+                .items_center()
+                .gap_1p5()
+                .child(
+                    text(move || {
+                        let count = tab_counts.with(|counts| counts[count_index]);
+                        SharedString::from(count.to_string())
+                    })
+                    .text_size(px(11.0))
+                    .text_color(move || theme().muted_foreground),
+                )
+                .child(when(is_active, move || check_icon(12.0))),
         )
 }

@@ -65,7 +65,50 @@ fn save_max_items(max_items: usize) {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ClipboardTab {
     All,
+    Text,
+    Image,
+    Files,
     Favorites,
+}
+
+impl ClipboardTab {
+    pub const ALL: [Self; 5] = [
+        Self::All,
+        Self::Text,
+        Self::Image,
+        Self::Files,
+        Self::Favorites,
+    ];
+
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::All => "全部",
+            Self::Text => "文本",
+            Self::Image => "图片",
+            Self::Files => "文件",
+            Self::Favorites => "收藏",
+        }
+    }
+
+    pub const fn next(self) -> Self {
+        match self {
+            Self::All => Self::Text,
+            Self::Text => Self::Image,
+            Self::Image => Self::Files,
+            Self::Files => Self::Favorites,
+            Self::Favorites => Self::All,
+        }
+    }
+
+    pub fn matches(self, item: &ClipboardItem) -> bool {
+        match self {
+            Self::All => true,
+            Self::Text => item.kind == ClipboardKind::Text,
+            Self::Image => item.kind == ClipboardKind::Image,
+            Self::Files => item.kind == ClipboardKind::Files,
+            Self::Favorites => item.pinned,
+        }
+    }
 }
 
 /// 剪贴板历史内置扩展。
