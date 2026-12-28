@@ -207,6 +207,13 @@ pub fn clipboard_icon(size: f32) -> Svg {
         .text_color(move || theme().primary)
 }
 
+/// 主色背景上使用的剪贴板图标（使用 `primary_foreground` 令牌）。
+pub fn clipboard_icon_on_primary(size: f32) -> Svg {
+    svg(ImageSrc::svg_markup(CLIPBOARD_SVG))
+        .size(px(size))
+        .text_color(move || theme().primary_foreground)
+}
+
 /// 置顶图标。
 pub fn pin_icon(size: f32, active: bool) -> Svg {
     svg(ImageSrc::svg_markup(PIN_SVG))

@@ -38,6 +38,7 @@ fn load_enabled() -> bool {
     Storage::get_item(STORAGE_KEY_ENABLED).as_deref() != Some("0")
 }
 
+#[allow(dead_code)]
 fn save_enabled(enabled: bool) {
     let _ = Storage::set_item(STORAGE_KEY_ENABLED, if enabled { "1" } else { "0" });
 }
@@ -46,6 +47,7 @@ fn load_auto_paste() -> bool {
     Storage::get_item(STORAGE_KEY_AUTO_PASTE).as_deref() != Some("0")
 }
 
+#[allow(dead_code)]
 fn save_auto_paste(auto_paste: bool) {
     let _ = Storage::set_item(STORAGE_KEY_AUTO_PASTE, if auto_paste { "1" } else { "0" });
 }
@@ -57,6 +59,7 @@ fn load_max_items() -> usize {
         .unwrap_or(DEFAULT_MAX_ITEMS)
 }
 
+#[allow(dead_code)]
 fn save_max_items(max_items: usize) {
     let _ = Storage::set_item(STORAGE_KEY_MAX_ITEMS, max_items.to_string());
 }
@@ -291,6 +294,7 @@ impl ClipboardExtension {
         self.open.set(false);
     }
 
+    #[allow(dead_code)]
     fn reload_async(&self) {
         let Some(store) = self.store.clone() else {
             return;
@@ -434,6 +438,7 @@ impl ClipboardExtension {
         });
     }
 
+    #[allow(dead_code)]
     fn clear_history(&self, include_pinned: bool) {
         let Some(store) = self.store.clone() else {
             return;
@@ -558,52 +563,6 @@ impl Extension for ClipboardExtension {
     }
 
     fn render_settings(&self) -> Option<AnyElement> {
-        let enabled = self.enabled;
-        let auto_paste = self.auto_paste;
-        let max_items = self.max_items;
-        let items = self.items;
-        let item_count = computed(move || items.with(Vec::len));
-        let db_path_label = self
-            .store
-            .as_ref()
-            .map(|s| s.db_path().display().to_string())
-            .unwrap_or_else(|| "数据库初始化失败".to_owned());
-        let assets_dir_label = self
-            .store
-            .as_ref()
-            .map(|s| s.assets_dir().display().to_string())
-            .unwrap_or_else(|| "附件目录不可用".to_owned());
-        let ext_prune = self.clone();
-        let ext_clear = self.clone();
-
-        Some(settings::render_clipboard_settings(
-            enabled,
-            auto_paste,
-            max_items,
-            item_count,
-            db_path_label,
-            assets_dir_label,
-            move |next| {
-                enabled.set(next);
-                save_enabled(next);
-            },
-            move |next| {
-                auto_paste.set(next);
-                save_auto_paste(next);
-            },
-            move |next| {
-                max_items.set(next);
-                save_max_items(next);
-                if let Some(store) = ext_prune.store.clone() {
-                    spawn(async move {
-                        let _ = blocking(move || store.prune(next)).await;
-                    });
-                }
-                ext_prune.reload_async();
-            },
-            move |include_pinned| {
-                ext_clear.clear_history(include_pinned);
-            },
-        ))
+        Some(settings::render_clipboard_settings())
     }
 }
