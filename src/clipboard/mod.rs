@@ -4,6 +4,7 @@
 //! - 独立双栏历史弹窗与自动粘贴；
 //! - 无默认快捷键，由用户在设置页自行配置。
 
+mod file_preview;
 mod platform;
 mod settings;
 mod store;

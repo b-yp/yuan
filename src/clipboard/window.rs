@@ -13,6 +13,9 @@ use crate::ui::{
 };
 
 use super::ClipboardTab;
+use super::file_preview::{
+    FilePreviewContent, FilePreviewData, MAX_PREVIEW_BYTES, load_file_preview, path_to_file_uri,
+};
 use super::store::{
     ClipboardItem, ClipboardKind, ClipboardStore, file_display_name, format_byte_size,
     format_relative_time,
@@ -90,6 +93,7 @@ fn clipboard_panel(
 ) -> impl IntoElement {
     let list_ref = element_ref();
     let preview_cache = signal(None::<(i64, String)>);
+    let file_preview_cache = signal(None::<(i64, String, FilePreviewData)>);
 
     let favorite_count = computed(move || {
         if !open.get() {
@@ -450,76 +454,108 @@ fn clipboard_panel(
                         Vec::new()
                     };
 
-                    scroll()
-                        .flex_1()
-                        .w_full()
-                        .child(
-                            view().w_full().p_4().flex_col().gap_2().children(
-                                paths.into_iter().map(|path_str| {
-                                    let p = std::path::Path::new(&path_str);
-                                    let exists = p.exists();
-                                    let is_dir = exists && p.is_dir();
-                                    let name = file_display_name(&path_str);
-                                    view()
-                                        .w_full()
-                                        .px_3()
-                                        .py_2()
-                                        .rounded(px(8.0))
-                                        .bg(move || theme().muted.opacity(0.45))
-                                        .border_1()
-                                        .border_color(move || theme().border.opacity(0.6))
-                                        .flex_row()
-                                        .items_center()
-                                        .gap_2p5()
-                                        .child(if is_dir {
-                                            folder_icon(16.0).into_element()
-                                        } else {
-                                            file_icon(16.0).into_element()
-                                        })
-                                        .child(
-                                            view()
-                                                .flex_1()
-                                                .min_w(px(0.0))
-                                                .flex_col()
-                                                .gap_0p5()
-                                                .child(
-                                                    view()
-                                                        .flex_row()
-                                                        .items_center()
-                                                        .gap_2()
-                                                        .child(
-                                                            text(name)
-                                                                .text_sm()
-                                                                .font_weight(FontWeight::MEDIUM)
-                                                                .number_of_lines(1)
-                                                                .text_color(move || {
-                                                                    theme().foreground
-                                                                }),
-                                                        )
-                                                        .child(when(
-                                                            move || !exists,
-                                                            move || {
-                                                                text("已失效")
-                                                                    .text_size(px(10.0))
+                    if paths.len() == 1 {
+                        let single_path = paths[0].clone();
+                        let cached_file = file_preview_cache.with(|entry| {
+                            entry
+                                .as_ref()
+                                .filter(|(id, p, _)| *id == target_id && *p == single_path)
+                                .map(|(_, _, data)| data.clone())
+                        });
+
+                        let data = if let Some(d) = cached_file {
+                            Some(d)
+                        } else {
+                            let path_bg = single_path.clone();
+                            owner.run(|| {
+                                spawn(async move {
+                                    if let Ok(loaded) =
+                                        blocking(move || load_file_preview(&path_bg)).await
+                                    {
+                                        file_preview_cache.set(Some((
+                                            target_id,
+                                            loaded.path.clone(),
+                                            loaded,
+                                        )));
+                                    }
+                                });
+                            });
+                            None
+                        };
+
+                        render_single_file_preview(single_path, data).into_element()
+                    } else {
+                        scroll()
+                            .flex_1()
+                            .w_full()
+                            .child(
+                                view().w_full().p_4().flex_col().gap_2().children(
+                                    paths.into_iter().map(|path_str| {
+                                        let p = std::path::Path::new(&path_str);
+                                        let exists = p.exists();
+                                        let is_dir = exists && p.is_dir();
+                                        let name = file_display_name(&path_str);
+                                        view()
+                                            .w_full()
+                                            .px_3()
+                                            .py_2()
+                                            .rounded(px(8.0))
+                                            .bg(move || theme().muted.opacity(0.45))
+                                            .border_1()
+                                            .border_color(move || theme().border.opacity(0.6))
+                                            .flex_row()
+                                            .items_center()
+                                            .gap_2p5()
+                                            .child(if is_dir {
+                                                folder_icon(16.0).into_element()
+                                            } else {
+                                                file_icon(16.0).into_element()
+                                            })
+                                            .child(
+                                                view()
+                                                    .flex_1()
+                                                    .min_w(px(0.0))
+                                                    .flex_col()
+                                                    .gap_0p5()
+                                                    .child(
+                                                        view()
+                                                            .flex_row()
+                                                            .items_center()
+                                                            .gap_2()
+                                                            .child(
+                                                                text(name)
+                                                                    .text_sm()
+                                                                    .font_weight(FontWeight::MEDIUM)
+                                                                    .number_of_lines(1)
                                                                     .text_color(move || {
-                                                                        theme().destructive
-                                                                    })
-                                                            },
-                                                        )),
-                                                )
-                                                .child(
-                                                    text(path_str)
-                                                        .text_xs()
-                                                        .number_of_lines(1)
-                                                        .text_color(move || {
-                                                            theme().muted_foreground
-                                                        }),
-                                                ),
-                                        )
-                                }),
-                            ),
-                        )
-                        .into_element()
+                                                                        theme().foreground
+                                                                    }),
+                                                            )
+                                                            .child(when(
+                                                                move || !exists,
+                                                                move || {
+                                                                    text("已失效")
+                                                                        .text_size(px(10.0))
+                                                                        .text_color(move || {
+                                                                            theme().destructive
+                                                                        })
+                                                                },
+                                                            )),
+                                                    )
+                                                    .child(
+                                                        text(path_str)
+                                                            .text_xs()
+                                                            .number_of_lines(1)
+                                                            .text_color(move || {
+                                                                theme().muted_foreground
+                                                            }),
+                                                    ),
+                                            )
+                                    }),
+                                ),
+                            )
+                            .into_element()
+                    }
                 }
                 ClipboardKind::Text => {
                     let target_id = item.id;
@@ -791,20 +827,196 @@ where
         .child(icon)
 }
 
-/// 将本地文件路径转换为 `ImageSrc` 可加载的 `file://` URI。
-fn path_to_file_uri(path: &str) -> String {
-    if path.is_empty() {
-        return String::new();
-    }
-    if path.starts_with("file://") {
-        return path.to_owned();
-    }
-    let normalized = path.replace('\\', "/");
-    if normalized.starts_with('/') {
-        format!("file://{normalized}")
-    } else {
-        format!("file:///{normalized}")
-    }
+fn render_single_file_preview(path_str: String, data: Option<FilePreviewData>) -> impl IntoElement {
+    let name = file_display_name(&path_str);
+    let is_dir = matches!(
+        data.as_ref().map(|d| &d.content),
+        Some(FilePreviewContent::Directory)
+    );
+    let is_missing = matches!(
+        data.as_ref().map(|d| &d.content),
+        Some(FilePreviewContent::Missing)
+    );
+    let detail_label = match data.as_ref() {
+        None => "正在读取文件信息...".to_owned(),
+        Some(d) => match &d.content {
+            FilePreviewContent::Missing => "文件已移动或删除".to_owned(),
+            FilePreviewContent::Directory => match d.modified_ms {
+                Some(ms) => format!("文件夹 · 修改于 {}", format_relative_time(ms)),
+                None => "文件夹".to_owned(),
+            },
+            _ => {
+                let size = format_byte_size(d.size_bytes as usize);
+                match d.modified_ms {
+                    Some(ms) => format!("{size} · 修改于 {}", format_relative_time(ms)),
+                    None => size,
+                }
+            }
+        },
+    };
+
+    let header = view()
+        .w_full()
+        .px_3()
+        .py_2()
+        .rounded(px(8.0))
+        .bg(move || theme().muted.opacity(0.45))
+        .border_1()
+        .border_color(move || theme().border.opacity(0.6))
+        .flex_row()
+        .items_center()
+        .gap_2p5()
+        .child(if is_dir {
+            folder_icon(16.0).into_element()
+        } else {
+            file_icon(16.0).into_element()
+        })
+        .child(
+            view()
+                .flex_1()
+                .min_w(px(0.0))
+                .flex_col()
+                .gap_0p5()
+                .child(
+                    view()
+                        .flex_row()
+                        .items_center()
+                        .gap_2()
+                        .child(
+                            text(name)
+                                .text_sm()
+                                .font_weight(FontWeight::MEDIUM)
+                                .number_of_lines(1)
+                                .text_color(move || theme().foreground),
+                        )
+                        .child(when(
+                            move || is_missing,
+                            move || {
+                                text("已失效")
+                                    .text_size(px(10.0))
+                                    .text_color(move || theme().destructive)
+                            },
+                        )),
+                )
+                .child(
+                    text(detail_label)
+                        .text_size(px(11.0))
+                        .number_of_lines(1)
+                        .text_color(move || theme().muted_foreground),
+                )
+                .child(
+                    text(path_str)
+                        .text_size(px(11.0))
+                        .number_of_lines(1)
+                        .text_color(move || theme().muted_foreground),
+                ),
+        );
+
+    let body: AnyElement = match data.map(|d| d.content) {
+        None => view()
+            .flex_1()
+            .items_center()
+            .justify_center()
+            .child(
+                text("正在加载预览...")
+                    .text_xs()
+                    .text_color(move || theme().muted_foreground),
+            )
+            .into_element(),
+        Some(FilePreviewContent::Image { uri }) => view()
+            .flex_1()
+            .min_h(px(0.0))
+            .w_full()
+            .items_center()
+            .justify_center()
+            .child(
+                image(ImageSrc::from(uri))
+                    .w_full()
+                    .h_full()
+                    .rounded(px(8.0))
+                    .object_fit(ResizeMode::Contain),
+            )
+            .into_element(),
+        Some(FilePreviewContent::Text { text: content, truncated }) => {
+            let max_kb = MAX_PREVIEW_BYTES / 1024;
+            let body_text = if content.is_empty() {
+                "（空文件）".to_owned()
+            } else {
+                content
+            };
+            view()
+                .flex_1()
+                .min_h(px(0.0))
+                .w_full()
+                .flex_col()
+                .gap_2()
+                .child(
+                    scroll()
+                        .flex_1()
+                        .w_full()
+                        .rounded(px(8.0))
+                        .bg(move || theme().muted.opacity(0.3))
+                        .border_1()
+                        .border_color(move || theme().border.opacity(0.5))
+                        .child(
+                            view().w_full().p_3().child(
+                                text(body_text)
+                                    .text_xs()
+                                    .text_color(move || theme().foreground),
+                            ),
+                        ),
+                )
+                .child(when(
+                    move || truncated,
+                    move || {
+                        text(format!("内容较大，仅预览前 {max_kb} KB"))
+                            .text_size(px(11.0))
+                            .text_color(move || theme().muted_foreground)
+                    },
+                ))
+                .into_element()
+        }
+        Some(FilePreviewContent::Directory) => view()
+            .flex_1()
+            .items_center()
+            .justify_center()
+            .child(
+                text("文件夹暂不支持内容预览")
+                    .text_xs()
+                    .text_color(move || theme().muted_foreground),
+            )
+            .into_element(),
+        Some(FilePreviewContent::Missing) => view()
+            .flex_1()
+            .items_center()
+            .justify_center()
+            .child(
+                text("原文件不存在，无法预览")
+                    .text_xs()
+                    .text_color(move || theme().muted_foreground),
+            )
+            .into_element(),
+        Some(FilePreviewContent::Unsupported) => view()
+            .flex_1()
+            .items_center()
+            .justify_center()
+            .child(
+                text("当前文件类型暂不支持预览")
+                    .text_xs()
+                    .text_color(move || theme().muted_foreground),
+            )
+            .into_element(),
+    };
+
+    view()
+        .flex_1()
+        .min_h(px(0.0))
+        .w_full()
+        .p_4()
+        .flex_col()
+        .gap_3()
+        .child(header)
+        .child(body)
 }
 
 fn tab_button<F1, F2, F3>(label: F1, active: F2, on_press: F3) -> impl IntoElement
