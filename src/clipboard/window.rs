@@ -23,6 +23,9 @@ use super::store::{
     format_relative_time, now_millis,
 };
 
+/// 列表行双击判定时间窗口（毫秒）。
+const DOUBLE_CLICK_MS: i64 = 380;
+
 /// 剪贴板列表分组（置顶项固定在最前，其余按本地自然日分区）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum TimeSection {
@@ -269,6 +272,7 @@ fn clipboard_panel(
     let preview_cache = signal(None::<(i64, String)>);
     let file_preview_cache = signal(None::<(i64, String, FilePreviewData)>);
     let filter_open = signal(false);
+    let last_click = signal(None::<(i64, i64)>);
 
     let tab_counts = computed(move || {
         if !open.get() {
@@ -618,8 +622,20 @@ fn clipboard_panel(
                                 {
                                     selected_index.set(logical_pos);
                                 }
-                                if let Some(item) = row_item.get_untracked() {
+                                let Some(item) = row_item.get_untracked() else {
+                                    return;
+                                };
+                                let now = now_millis();
+                                let is_double = last_click.get_untracked().is_some_and(
+                                    |(prev_id, prev_ms)| {
+                                        prev_id == item.id && now - prev_ms <= DOUBLE_CLICK_MS
+                                    },
+                                );
+                                if is_double {
+                                    last_click.set(None);
                                     on_apply_item(&item);
+                                } else {
+                                    last_click.set(Some((item.id, now)));
                                 }
                             })
                         }))
