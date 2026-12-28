@@ -60,9 +60,9 @@ where
         .flex_row()
         .items_center()
         .gap_2()
-        .child(action_button("清空未收藏", false, move || {
+        .child(action_button("清空未置顶", false, move || {
             on_clear_unpinned(false);
-            feedback.set(Some("已清空所有未收藏记录".to_owned()));
+            feedback.set(Some("已清空所有未置顶记录".to_owned()));
         }))
         .child(action_button("清空全部", true, move || {
             on_clear(true);
@@ -95,7 +95,7 @@ where
                     .into_element(),
                     setting_row(
                         "最大保留条数",
-                        Some("超出上限后自动淘汰最旧的非收藏记录"),
+                        Some("超出上限后自动淘汰最旧的非置顶记录"),
                         max_items_control,
                         false,
                     )
@@ -120,7 +120,7 @@ where
                     .into_element(),
                     info_row("数据库路径", db_path_label, true).into_element(),
                     info_row("图片附件目录", assets_dir_label, true).into_element(),
-                    setting_row("清理历史", Some("收藏记录可单独保留"), clear_buttons, false)
+                    setting_row("清理历史", Some("置顶记录可单独保留"), clear_buttons, false)
                         .into_element(),
                 ]))
                 .child(when(

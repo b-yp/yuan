@@ -68,17 +68,10 @@ pub enum ClipboardTab {
     Text,
     Image,
     Files,
-    Favorites,
 }
 
 impl ClipboardTab {
-    pub const ALL: [Self; 5] = [
-        Self::All,
-        Self::Text,
-        Self::Image,
-        Self::Files,
-        Self::Favorites,
-    ];
+    pub const ALL: [Self; 4] = [Self::All, Self::Text, Self::Image, Self::Files];
 
     pub const fn label(self) -> &'static str {
         match self {
@@ -86,7 +79,6 @@ impl ClipboardTab {
             Self::Text => "文本",
             Self::Image => "图片",
             Self::Files => "文件",
-            Self::Favorites => "收藏",
         }
     }
 
@@ -95,8 +87,7 @@ impl ClipboardTab {
             Self::All => Self::Text,
             Self::Text => Self::Image,
             Self::Image => Self::Files,
-            Self::Files => Self::Favorites,
-            Self::Favorites => Self::All,
+            Self::Files => Self::All,
         }
     }
 
@@ -106,7 +97,6 @@ impl ClipboardTab {
             Self::Text => item.kind == ClipboardKind::Text,
             Self::Image => item.kind == ClipboardKind::Image,
             Self::Files => item.kind == ClipboardKind::Files,
-            Self::Favorites => item.pinned,
         }
     }
 }
@@ -264,8 +254,17 @@ impl ClipboardExtension {
             self.prev_window.set(current_fg);
         }
         self.query.set(String::new());
-        self.selected_index.set(0);
         self.active_tab.set(ClipboardTab::All);
+        // 置顶项排在最前，默认跳过置顶项直接选中第一条普通记录（全置顶时回退第 0 项）。
+        let initial_index = self.items.with_untracked(|all| {
+            let pinned_count = all.iter().filter(|item| item.pinned).count();
+            if pinned_count < all.len() {
+                pinned_count
+            } else {
+                0
+            }
+        });
+        self.selected_index.set(initial_index);
 
         if self.open.get_untracked() {
             let handled = self.window_ref.with_untracked(|win| {

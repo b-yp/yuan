@@ -1,6 +1,7 @@
 //! 剪贴板历史独立弹窗窗口（左列表 + 右预览，键盘优先）。
 
 use std::rc::Rc;
+use std::time::Duration;
 
 use nsh_base::{button, input, theme};
 use nsh_core::desktop::{WindowAttributes, WindowKind, WindowPosition};
@@ -10,7 +11,7 @@ use nsh_core::prelude::*;
 
 use crate::ui::{
     check_icon, chevron_down_icon, clipboard_icon, copy_icon, file_icon, files_icon, folder_icon,
-    image_icon, search_icon, star_icon, status_bar, text_icon, trash_icon,
+    image_icon, pin_icon, search_icon, status_bar, text_icon, trash_icon,
 };
 
 use super::ClipboardTab;
@@ -22,9 +23,10 @@ use super::store::{
     format_relative_time, now_millis,
 };
 
-/// 剪贴板列表时间分区（与 `format_relative_time` 口径一致）。
+/// 剪贴板列表分组（置顶项固定在最前，其余按本地自然日分区）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum TimeSection {
+    Pinned,
     Today,
     Yesterday,
     Last7Days,
@@ -46,6 +48,7 @@ impl TimeSection {
 
     const fn label(self) -> &'static str {
         match self {
+            Self::Pinned => "置顶",
             Self::Today => "今天",
             Self::Yesterday => "昨天",
             Self::Last7Days => "最近 7 天",
@@ -55,6 +58,7 @@ impl TimeSection {
 
     const fn key(self) -> &'static str {
         match self {
+            Self::Pinned => "hdr:pinned",
             Self::Today => "hdr:today",
             Self::Yesterday => "hdr:yesterday",
             Self::Last7Days => "hdr:last7days",
@@ -268,28 +272,24 @@ fn clipboard_panel(
 
     let tab_counts = computed(move || {
         if !open.get() {
-            return [0usize; 5];
+            return [0usize; 4];
         }
         items.with(|all| {
             let mut text_count = 0usize;
             let mut image_count = 0usize;
             let mut file_count = 0usize;
-            let mut fav_count = 0usize;
             for item in all {
                 match item.kind {
                     ClipboardKind::Text => text_count += 1,
                     ClipboardKind::Image => image_count += 1,
                     ClipboardKind::Files => file_count += 1,
                 }
-                if item.pinned {
-                    fav_count += 1;
-                }
             }
-            [all.len(), text_count, image_count, file_count, fav_count]
+            [all.len(), text_count, image_count, file_count]
         })
     });
 
-    // 仅返回匹配项在 `items` 中的下标，避免搜索时克隆整批记录或反复扫描大文本。
+    // 仅返回匹配项在 `items` 中的下标；置顶项固定排在最前，各自保持原有时间倒序。
     let filtered_indices = computed(move || {
         if !open.get() {
             return Vec::new();
@@ -297,51 +297,58 @@ fn clipboard_panel(
         let tab = active_tab.get();
         let q = query.get();
         let trimmed = q.trim();
+        let needle = (!trimmed.is_empty()).then(|| trimmed.to_lowercase());
         items.with(|all| {
-            if trimmed.is_empty() {
-                return all
-                    .iter()
-                    .enumerate()
-                    .filter_map(|(idx, item)| tab.matches(item).then_some(idx))
-                    .collect();
-            }
-            let needle = trimmed.to_lowercase();
-            all.iter()
-                .enumerate()
-                .filter_map(|(idx, item)| {
-                    if !tab.matches(item) {
-                        return None;
-                    }
-                    let hit = item.preview_lower.contains(&needle)
+            let mut pinned = Vec::new();
+            let mut normal = Vec::new();
+            for (idx, item) in all.iter().enumerate() {
+                if !tab.matches(item) {
+                    continue;
+                }
+                if let Some(ref needle) = needle {
+                    let hit = item.preview_lower.contains(needle)
                         || (item.kind == ClipboardKind::Image
-                            && ("image".contains(&needle)
-                                || "图片".contains(&needle)
-                                || item.meta.to_lowercase().contains(&needle)))
+                            && ("image".contains(needle.as_str())
+                                || "图片".contains(needle.as_str())
+                                || item.meta.to_lowercase().contains(needle.as_str())))
                         || (item.kind == ClipboardKind::Files
-                            && ("file".contains(&needle)
-                                || "folder".contains(&needle)
-                                || "文件".contains(&needle)
-                                || "文件夹".contains(&needle)));
-                    hit.then_some(idx)
-                })
-                .collect()
+                            && ("file".contains(needle.as_str())
+                                || "folder".contains(needle.as_str())
+                                || "文件".contains(needle.as_str())
+                                || "文件夹".contains(needle.as_str())));
+                    if !hit {
+                        continue;
+                    }
+                }
+                if item.pinned {
+                    pinned.push(idx);
+                } else {
+                    normal.push(idx);
+                }
+            }
+            pinned.extend(normal);
+            pinned
         })
     });
 
-    // 将筛选后的记录按本地自然日扁平化，插入普通（非吸顶）分区标题。
+    // 将筛选后的记录按置顶 + 本地自然日扁平化，插入普通（非吸顶）分区标题。
     let display_rows = computed(move || {
         let offset_ms = local_utc_offset_ms();
         let today_idx = local_day_index(now_millis(), offset_ms);
         filtered_indices.with(|indices| {
             items.with(|all| {
-                let mut rows = Vec::with_capacity(indices.len() + 4);
+                let mut rows = Vec::with_capacity(indices.len() + 5);
                 let mut current_section: Option<TimeSection> = None;
                 for (logical_pos, &item_idx) in indices.iter().enumerate() {
                     let Some(item) = all.get(item_idx) else {
                         continue;
                     };
-                    let days_ago = today_idx - local_day_index(item.updated_at, offset_ms);
-                    let section = TimeSection::from_days_ago(days_ago);
+                    let section = if item.pinned {
+                        TimeSection::Pinned
+                    } else {
+                        let days_ago = today_idx - local_day_index(item.updated_at, offset_ms);
+                        TimeSection::from_days_ago(days_ago)
+                    };
                     if current_section != Some(section) {
                         rows.push(DisplayRow::Header {
                             section,
@@ -367,6 +374,16 @@ fn clipboard_panel(
         })
     });
 
+    let scroll_to_logical = move |logical_idx: usize, animated: bool| {
+        let visual_idx = display_rows
+            .with(|rows| {
+                rows.iter()
+                    .position(|r| matches!(r, DisplayRow::Item(pos) if *pos == logical_idx))
+            })
+            .unwrap_or(logical_idx);
+        list_ref.scroll_to_index(visual_idx as u32, percentage(0.5), px(0.0), animated);
+    };
+
     let move_selection = move |delta: isize| {
         let count = filtered_indices.with(Vec::len);
         if count == 0 {
@@ -380,13 +397,7 @@ fn clipboard_panel(
             (current + delta as usize).min(count - 1)
         };
         selected_index.set(next);
-        let visual_idx = display_rows
-            .with(|rows| {
-                rows.iter()
-                    .position(|r| matches!(r, DisplayRow::Item(pos) if *pos == next))
-            })
-            .unwrap_or(next);
-        list_ref.scroll_to_index(visual_idx as u32, percentage(0.5), px(0.0), true);
+        scroll_to_logical(next, true);
     };
 
     let nav_options = KeyOptions {
@@ -398,10 +409,45 @@ fn clipboard_panel(
     on_key_with("down", nav_options.clone(), move |_| move_selection(1));
     on_key_with("up", nav_options, move |_| move_selection(-1));
 
+    let reset_to_default_selection = move || {
+        let next = filtered_indices.with(|indices| {
+            items.with(|all| {
+                indices
+                    .iter()
+                    .position(|&idx| all.get(idx).is_some_and(|item| !item.pinned))
+                    .unwrap_or(0)
+            })
+        });
+        selected_index.set(next);
+        if next > 0 {
+            scroll_to_logical(next, false);
+        }
+    };
+
+    // 窗口首次打开或重开时，若置顶项较多导致默认选中项在首屏外，等列表完成首次布局后将其居中滚入视野。
+    // TODO: NSH 的 `list::initial_scroll_index` 目前写死贴顶（view_position=0.0），待支持自定义对齐或居中后再替换掉此处 16ms 延迟滚动。
+    effect(move || {
+        if !open.get() {
+            return;
+        }
+        let target = selected_index.get_untracked();
+        if target == 0 {
+            return;
+        }
+        owner.run(|| {
+            spawn(async move {
+                timer(Duration::from_millis(16)).await;
+                if open.get_untracked() && selected_index.get_untracked() == target {
+                    scroll_to_logical(target, false);
+                }
+            });
+        });
+    });
+
     let toggle_tab = move || {
         let next = active_tab.get_untracked().next();
         active_tab.set(next);
-        selected_index.set(0);
+        reset_to_default_selection();
     };
     let tab_options = KeyOptions {
         when: nsh_core::keymap::When::Always,
@@ -476,7 +522,6 @@ fn clipboard_panel(
                     ClipboardTab::Text => "搜索文本记录...",
                     ClipboardTab::Image => "搜索图片记录...",
                     ClipboardTab::Files => "搜索文件记录...",
-                    ClipboardTab::Favorites => "搜索收藏记录...",
                 })
                 .placeholder_color(|| color(theme().muted_foreground))
                 .caret_color(|| color(theme().primary))
@@ -484,7 +529,7 @@ fn clipboard_panel(
                 .value(query)
                 .on_change(move |value: &str| {
                     query.set(value.to_owned());
-                    selected_index.set(0);
+                    reset_to_default_selection();
                 })
                 .on_submit(move |_: &str| apply_selected())
                 .on_key_press(move |key: &str| {
@@ -518,7 +563,6 @@ fn clipboard_panel(
                             ClipboardTab::Text => SharedString::from("暂无文本记录"),
                             ClipboardTab::Image => SharedString::from("暂无图片记录"),
                             ClipboardTab::Files => SharedString::from("暂无文件记录"),
-                            ClipboardTab::Favorites => SharedString::from("暂无收藏记录"),
                         }
                     }
                 })
@@ -882,8 +926,8 @@ fn clipboard_panel(
                                 .items_center()
                                 .gap_1()
                                 .child(action_icon_button(
-                                    if pinned { "取消收藏" } else { "收藏" },
-                                    star_icon(14.0, pinned),
+                                    if pinned { "取消置顶" } else { "置顶" },
+                                    pin_icon(14.0, pinned),
                                     move || on_pin_cb(item_for_pin),
                                 ))
                                 .child(action_icon_button(
@@ -936,7 +980,7 @@ fn clipboard_panel(
                         .children(ClipboardTab::ALL.into_iter().enumerate().map(|(idx, tab)| {
                             filter_menu_item(tab, tab_counts, idx, active_tab, move || {
                                 active_tab.set(tab);
-                                selected_index.set(0);
+                                reset_to_default_selection();
                                 filter_open.set(false);
                             })
                         })),
@@ -1113,7 +1157,7 @@ where
         )
         .child(when(
             move || item.with(|i| i.as_ref().is_some_and(|x| x.pinned)),
-            move || star_icon(11.0, true),
+            move || pin_icon(11.0, true),
         ))
 }
 
@@ -1333,7 +1377,7 @@ fn render_single_file_preview(path_str: String, data: Option<FilePreviewData>) -
 
 fn filter_menu_item<F>(
     tab: ClipboardTab,
-    tab_counts: Memo<[usize; 5]>,
+    tab_counts: Memo<[usize; 4]>,
     count_index: usize,
     active_tab: Signal<ClipboardTab>,
     on_select: F,
@@ -1347,7 +1391,6 @@ where
         ClipboardTab::Text => text_icon(13.0).into_element(),
         ClipboardTab::Image => image_icon(13.0).into_element(),
         ClipboardTab::Files => file_icon(13.0).into_element(),
-        ClipboardTab::Favorites => star_icon(13.0, true).into_element(),
     };
 
     button()
