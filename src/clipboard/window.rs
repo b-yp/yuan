@@ -19,8 +19,177 @@ use super::file_preview::{
 };
 use super::store::{
     ClipboardItem, ClipboardKind, ClipboardStore, file_display_name, format_byte_size,
-    format_relative_time,
+    format_relative_time, now_millis,
 };
+
+/// 剪贴板列表时间分区（与 `format_relative_time` 口径一致）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum TimeSection {
+    Today,
+    Yesterday,
+    Last7Days,
+    Earlier,
+}
+
+impl TimeSection {
+    const fn from_days_ago(days_ago: i64) -> Self {
+        if days_ago <= 0 {
+            Self::Today
+        } else if days_ago == 1 {
+            Self::Yesterday
+        } else if days_ago < 7 {
+            Self::Last7Days
+        } else {
+            Self::Earlier
+        }
+    }
+
+    const fn label(self) -> &'static str {
+        match self {
+            Self::Today => "今天",
+            Self::Yesterday => "昨天",
+            Self::Last7Days => "最近 7 天",
+            Self::Earlier => "更早",
+        }
+    }
+
+    const fn key(self) -> &'static str {
+        match self {
+            Self::Today => "hdr:today",
+            Self::Yesterday => "hdr:yesterday",
+            Self::Last7Days => "hdr:last7days",
+            Self::Earlier => "hdr:earlier",
+        }
+    }
+}
+
+const MILLIS_PER_DAY: i64 = 86_400_000;
+
+/// 计算本地自然日序号，用于精确区分「今天 / 昨天 / 最近 7 天 / 更早」。
+fn local_day_index(timestamp_ms: i64, offset_ms: i64) -> i64 {
+    (timestamp_ms + offset_ms).div_euclid(MILLIS_PER_DAY)
+}
+
+/// 获取当前本地时区相对 UTC 的偏移（毫秒）。
+fn local_utc_offset_ms() -> i64 {
+    #[cfg(target_os = "windows")]
+    {
+        #[repr(C)]
+        struct WinSystemTime {
+            year: u16,
+            month: u16,
+            day_of_week: u16,
+            day: u16,
+            hour: u16,
+            minute: u16,
+            second: u16,
+            milliseconds: u16,
+        }
+
+        unsafe extern "system" {
+            fn GetLocalTime(lp_system_time: *mut WinSystemTime);
+            fn GetSystemTime(lp_system_time: *mut WinSystemTime);
+        }
+
+        let mut local = WinSystemTime {
+            year: 0,
+            month: 0,
+            day_of_week: 0,
+            day: 0,
+            hour: 0,
+            minute: 0,
+            second: 0,
+            milliseconds: 0,
+        };
+        let mut utc = WinSystemTime {
+            year: 0,
+            month: 0,
+            day_of_week: 0,
+            day: 0,
+            hour: 0,
+            minute: 0,
+            second: 0,
+            milliseconds: 0,
+        };
+        unsafe {
+            GetLocalTime(&mut local);
+            GetSystemTime(&mut utc);
+        }
+        let to_ms = |t: &WinSystemTime| {
+            let days = days_from_civil(i64::from(t.year), u32::from(t.month), u32::from(t.day));
+            days * MILLIS_PER_DAY
+                + i64::from(t.hour) * 3_600_000
+                + i64::from(t.minute) * 60_000
+                + i64::from(t.second) * 1_000
+                + i64::from(t.milliseconds)
+        };
+        // 四舍五入到分钟，消除两次系统调用之间的毫秒抖动。
+        let diff_ms = to_ms(&local) - to_ms(&utc);
+        ((diff_ms + if diff_ms >= 0 { 30_000 } else { -30_000 }) / 60_000) * 60_000
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        #[repr(C)]
+        struct Tm {
+            tm_sec: i32,
+            tm_min: i32,
+            tm_hour: i32,
+            tm_mday: i32,
+            tm_mon: i32,
+            tm_year: i32,
+            tm_wday: i32,
+            tm_yday: i32,
+            tm_isdst: i32,
+            tm_gmtoff: isize,
+            tm_zone: *const std::ffi::c_char,
+        }
+
+        unsafe extern "C" {
+            fn localtime_r(timep: *const i64, result: *mut Tm) -> *mut Tm;
+        }
+
+        let now_secs = now_millis() / 1000;
+        let mut tm = Tm {
+            tm_sec: 0,
+            tm_min: 0,
+            tm_hour: 0,
+            tm_mday: 0,
+            tm_mon: 0,
+            tm_year: 0,
+            tm_wday: 0,
+            tm_yday: 0,
+            tm_isdst: 0,
+            tm_gmtoff: 0,
+            tm_zone: std::ptr::null(),
+        };
+        unsafe {
+            if !localtime_r(&now_secs, &mut tm).is_null() {
+                return (tm.tm_gmtoff as i64) * 1000;
+            }
+        }
+        0
+    }
+}
+
+/// Howard Hinnant 算法：将公历年月日换算为相对 1970-01-01 的天数。
+#[cfg(target_os = "windows")]
+fn days_from_civil(year: i64, month: u32, day: u32) -> i64 {
+    let y = year - i64::from(month <= 2);
+    let era = y.div_euclid(400);
+    let yoe = y.rem_euclid(400) as u64;
+    let m = u64::from(month);
+    let d = u64::from(day);
+    let doy = (153 * (if m > 2 { m - 3 } else { m + 9 }) + 2) / 5 + d - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    era * 146_097 + doe as i64 - 719_468
+}
+
+/// 虚拟列表中的扁平化行：时间分区标题或真实记录（保存 `filtered_indices` 内的逻辑下标）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum DisplayRow {
+    Header { section: TimeSection, first: bool },
+    Item(usize),
+}
 
 /// 构建独立剪贴板历史弹窗。
 #[allow(clippy::too_many_arguments)]
@@ -159,6 +328,34 @@ fn clipboard_panel(
         })
     });
 
+    // 将筛选后的记录按本地自然日扁平化，插入普通（非吸顶）分区标题。
+    let display_rows = computed(move || {
+        let offset_ms = local_utc_offset_ms();
+        let today_idx = local_day_index(now_millis(), offset_ms);
+        filtered_indices.with(|indices| {
+            items.with(|all| {
+                let mut rows = Vec::with_capacity(indices.len() + 4);
+                let mut current_section: Option<TimeSection> = None;
+                for (logical_pos, &item_idx) in indices.iter().enumerate() {
+                    let Some(item) = all.get(item_idx) else {
+                        continue;
+                    };
+                    let days_ago = today_idx - local_day_index(item.updated_at, offset_ms);
+                    let section = TimeSection::from_days_ago(days_ago);
+                    if current_section != Some(section) {
+                        rows.push(DisplayRow::Header {
+                            section,
+                            first: current_section.is_none(),
+                        });
+                        current_section = Some(section);
+                    }
+                    rows.push(DisplayRow::Item(logical_pos));
+                }
+                rows
+            })
+        })
+    });
+
     let active_item = computed(move || {
         filtered_indices.with(|indices| {
             if indices.is_empty() {
@@ -183,7 +380,13 @@ fn clipboard_panel(
             (current + delta as usize).min(count - 1)
         };
         selected_index.set(next);
-        list_ref.scroll_to_index(next as u32, percentage(0.5), px(0.0), true);
+        let visual_idx = display_rows
+            .with(|rows| {
+                rows.iter()
+                    .position(|r| matches!(r, DisplayRow::Item(pos) if *pos == next))
+            })
+            .unwrap_or(next);
+        list_ref.scroll_to_index(visual_idx as u32, percentage(0.5), px(0.0), true);
     };
 
     let nav_options = KeyOptions {
@@ -332,38 +535,73 @@ fn clipboard_panel(
         .flex_col()
         .child(
             list(
-                move || filtered_indices.with(Vec::len),
+                move || display_rows.with(Vec::len),
                 move |at| {
                     let on_apply_row = Rc::clone(&on_apply_list);
+                    let row_kind = computed(move || {
+                        display_rows.with(|rows| rows.get(at.index()).copied())
+                    });
                     let row_item = computed(move || {
+                        let Some(DisplayRow::Item(logical_pos)) = row_kind.get() else {
+                            return None;
+                        };
                         filtered_indices.with(|indices| {
-                            let idx = *indices.get(at.index())?;
+                            let idx = *indices.get(logical_pos)?;
                             items.with(|all| all.get(idx).cloned())
                         })
                     });
-                    let is_selected = move || selected_index.get() == at.index();
-                    clipboard_row(row_item, is_selected, move || {
-                        selected_index.set(at.index());
-                        if let Some(item) = row_item.get_untracked() {
-                            on_apply_row(&item);
-                        }
-                    })
+                    let is_header = move || {
+                        matches!(row_kind.get(), Some(DisplayRow::Header { .. }))
+                    };
+                    let is_item = move || {
+                        matches!(row_kind.get(), Some(DisplayRow::Item(_)))
+                    };
+                    let is_selected = move || {
+                        matches!(
+                            row_kind.get(),
+                            Some(DisplayRow::Item(logical_pos))
+                                if selected_index.get() == logical_pos
+                        )
+                    };
+
+                    view()
+                        .w_full()
+                        .child(when(is_header, move || section_header_row(row_kind)))
+                        .child(when(is_item, move || {
+                            let on_apply_item = Rc::clone(&on_apply_row);
+                            clipboard_row(row_item, is_selected, move || {
+                                if let Some(DisplayRow::Item(logical_pos)) = row_kind.get_untracked()
+                                {
+                                    selected_index.set(logical_pos);
+                                }
+                                if let Some(item) = row_item.get_untracked() {
+                                    on_apply_item(&item);
+                                }
+                            })
+                        }))
                 },
             )
             .keys(move || {
-                filtered_indices.with(|indices| {
-                    items.with(|all| {
-                        indices
-                            .iter()
-                            .filter_map(|&idx| {
-                                all.get(idx)
-                                    .map(|item| SharedString::from(item.id.to_string()))
-                            })
-                            .collect::<Vec<_>>()
+                display_rows.with(|rows| {
+                    filtered_indices.with(|indices| {
+                        items.with(|all| {
+                            rows.iter()
+                                .filter_map(|row| match row {
+                                    DisplayRow::Header { section, .. } => {
+                                        Some(SharedString::from(section.key()))
+                                    }
+                                    DisplayRow::Item(logical_pos) => {
+                                        let idx = *indices.get(*logical_pos)?;
+                                        all.get(idx)
+                                            .map(|item| SharedString::from(item.id.to_string()))
+                                    }
+                                })
+                                .collect::<Vec<_>>()
+                        })
                     })
                 })
             })
-            .estimated_item_size(px(52.0))
+            .estimated_item_size(px(48.0))
             .row_gap(px(2.0))
             .empty(empty_list())
             .element_ref(&list_ref)
@@ -753,6 +991,30 @@ fn clipboard_panel(
                 }
             },
         ))
+}
+
+fn section_header_row(row_kind: Memo<Option<DisplayRow>>) -> impl IntoElement {
+    let is_first = move || {
+        matches!(
+            row_kind.get(),
+            Some(DisplayRow::Header { first: true, .. })
+        )
+    };
+    view()
+        .w_full()
+        .px_2p5()
+        .pb_1()
+        .style_when(move || !is_first(), |s| s.pt_2p5())
+        .style_when(is_first, |s| s.pt_0p5())
+        .child(
+            text(move || match row_kind.get() {
+                Some(DisplayRow::Header { section, .. }) => SharedString::from(section.label()),
+                _ => SharedString::default(),
+            })
+            .text_size(px(11.0))
+            .font_weight(FontWeight::MEDIUM)
+            .text_color(move || theme().muted_foreground),
+        )
 }
 
 fn clipboard_row<F1, F2>(
