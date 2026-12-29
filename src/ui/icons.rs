@@ -62,6 +62,8 @@ const CHECK_SVG: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 
 
 const TEXT_SVG: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M17 6.1H3"/><path d="M21 12.1H3"/><path d="M15.1 18H3"/></svg>"#;
 
+const SMILE_SVG: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M8 14s1.5 2 4 2 4-2 4-2"/><line x1="9" x2="9.01" y1="9" y2="9"/><line x1="15" x2="15.01" y1="9" y2="9"/></svg>"#;
+
 /// Search magnifier icon styled with muted foreground token.
 pub fn search_icon() -> Svg {
     svg(ImageSrc::svg_markup(SEARCH_SVG))
@@ -274,4 +276,18 @@ pub fn text_icon(size: f32) -> Svg {
     svg(ImageSrc::svg_markup(TEXT_SVG))
         .size(px(size))
         .text_color(move || theme().foreground)
+}
+
+/// Emoji 扩展图标。
+pub fn smile_icon(size: f32) -> Svg {
+    svg(ImageSrc::svg_markup(SMILE_SVG))
+        .size(px(size))
+        .text_color(move || theme().primary)
+}
+
+/// 主色背景上使用的 Emoji 图标（使用 `primary_foreground` 令牌）。
+pub fn smile_icon_on_primary(size: f32) -> Svg {
+    svg(ImageSrc::svg_markup(SMILE_SVG))
+        .size(px(size))
+        .text_color(move || theme().primary_foreground)
 }

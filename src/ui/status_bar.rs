@@ -6,7 +6,7 @@ use nsh_core::prelude::*;
 use super::icons::{arrow_up_down_icon, enter_icon};
 
 /// Renders a refined keycap container with uniform `20px` height and alignment.
-fn keycap(content: impl IntoElement, wide: bool) -> impl IntoElement {
+pub fn keycap(content: impl IntoElement, wide: bool) -> impl IntoElement {
     view()
         .h(px(20.0))
         .min_w(px(20.0))

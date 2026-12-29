@@ -1,5 +1,10 @@
 //! 剪贴板底层平台能力：低开销序号检测、纯文本与图片读写、外部窗口捕获与自动粘贴。
 
+use std::sync::atomic::{AtomicIsize, Ordering};
+
+/// 最近一次捕获到的外部前台窗口句柄（解决从启动器打开扩展时无法拿到目标窗口的问题）。
+static LAST_EXTERNAL_HWND: AtomicIsize = AtomicIsize::new(0);
+
 /// 从系统剪贴板读取到的内容。
 #[derive(Debug, Clone)]
 pub enum CapturedClipboard {
@@ -82,11 +87,25 @@ pub fn write_clipboard_files(paths: &[String]) -> Result<u64, String> {
 pub fn capture_external_foreground_window() -> isize {
     #[cfg(target_os = "windows")]
     {
-        windows_impl::capture_external_foreground_window()
+        let hwnd = windows_impl::capture_external_foreground_window();
+        if hwnd != 0 {
+            LAST_EXTERNAL_HWND.store(hwnd, Ordering::Relaxed);
+        }
+        hwnd
     }
     #[cfg(not(target_os = "windows"))]
     {
         0
+    }
+}
+
+/// 优先捕获当前外部前台窗口；若当前前台为本进程（例如从启动器唤起），则回退使用最近记录的外部窗口。
+pub fn last_external_foreground_window() -> isize {
+    let live = capture_external_foreground_window();
+    if live != 0 {
+        live
+    } else {
+        LAST_EXTERNAL_HWND.load(Ordering::Relaxed)
     }
 }
 

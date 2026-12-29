@@ -6,6 +6,7 @@ pub mod autostart;
 pub mod bindings;
 pub mod clipboard;
 pub mod commands;
+pub mod emoji;
 pub mod extensions;
 pub mod launcher;
 pub mod quick_entries;

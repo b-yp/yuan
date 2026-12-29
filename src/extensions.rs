@@ -12,6 +12,7 @@ use nsh_core::prelude::*;
 use crate::bindings::extension_entry_id;
 use crate::clipboard::ClipboardExtension;
 use crate::commands::CommandRegistry;
+use crate::emoji::EmojiExtension;
 use crate::translate::TranslateExtension;
 use crate::ui::extension_icon;
 
@@ -92,6 +93,7 @@ impl ExtensionHost {
         Self::new(vec![
             Rc::new(TranslateExtension::new()),
             Rc::new(ClipboardExtension::new()),
+            Rc::new(EmojiExtension::new()),
         ])
     }
 

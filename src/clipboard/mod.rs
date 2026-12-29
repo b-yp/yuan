@@ -5,7 +5,7 @@
 //! - 无默认快捷键，由用户在设置页自行配置。
 
 mod file_preview;
-mod platform;
+pub(crate) mod platform;
 mod settings;
 mod store;
 mod window;
