@@ -64,6 +64,8 @@ const TEXT_SVG: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2
 
 const SMILE_SVG: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M8 14s1.5 2 4 2 4-2 4-2"/><line x1="9" x2="9.01" y1="9" y2="9"/><line x1="15" x2="15.01" y1="9" y2="9"/></svg>"#;
 
+const LANGUAGES_SVG: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="m5 8 6 6"/><path d="m4 14 6-6 2-3"/><path d="M2 5h12"/><path d="M7 2h1"/><path d="m22 22-5-10-5 10"/><path d="M14 18h6"/></svg>"#;
+
 /// Search magnifier icon styled with muted foreground token.
 pub fn search_icon() -> Svg {
     svg(ImageSrc::svg_markup(SEARCH_SVG))
@@ -186,6 +188,27 @@ pub fn extension_icon(size: f32) -> Svg {
     svg(ImageSrc::svg_markup(EXTENSION_SVG))
         .size(px(size))
         .text_color(move || theme().primary)
+}
+
+/// 主色背景上使用的扩展图标（使用 `primary_foreground` 令牌）。
+pub fn extension_icon_on_primary(size: f32) -> Svg {
+    svg(ImageSrc::svg_markup(EXTENSION_SVG))
+        .size(px(size))
+        .text_color(move || theme().primary_foreground)
+}
+
+/// 翻译扩展图标。
+pub fn translate_icon(size: f32) -> Svg {
+    svg(ImageSrc::svg_markup(LANGUAGES_SVG))
+        .size(px(size))
+        .text_color(move || theme().primary)
+}
+
+/// 主色背景上使用的翻译图标（使用 `primary_foreground` 令牌）。
+pub fn translate_icon_on_primary(size: f32) -> Svg {
+    svg(ImageSrc::svg_markup(LANGUAGES_SVG))
+        .size(px(size))
+        .text_color(move || theme().primary_foreground)
 }
 
 /// 指令图标。

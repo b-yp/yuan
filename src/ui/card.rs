@@ -157,3 +157,74 @@ pub fn link_row(
 
     card_row(label, right, divider)
 }
+
+/// 扩展设置页统一头部（Raycast 风格）：居中 64×64 主色圆角图标 + 标题 + 一句话介绍。
+pub fn extension_settings_header(
+    icon: impl IntoElement,
+    name: &'static str,
+    description: &'static str,
+) -> impl IntoElement {
+    view()
+        .w_full()
+        .pt_4()
+        .pb_2()
+        .flex_col()
+        .items_center()
+        .gap_3p5()
+        .child(
+            view()
+                .size(px(64.0))
+                .rounded(px(16.0))
+                .bg(move || theme().primary)
+                .items_center()
+                .justify_center()
+                .shadow_sm()
+                .flex_shrink_0()
+                .child(icon),
+        )
+        .child(
+            view()
+                .flex_col()
+                .items_center()
+                .gap_1p5()
+                .child(
+                    text(name)
+                        .text_2xl()
+                        .font_weight(FontWeight::BOLD)
+                        .text_center()
+                        .text_color(move || theme().foreground),
+                )
+                .child(
+                    text(description)
+                        .max_w(px(380.0))
+                        .text_sm()
+                        .text_center()
+                        .text_color(move || theme().muted_foreground),
+                ),
+        )
+}
+
+/// 扩展设置页统一的「扩展信息」分区。
+pub fn extension_info_section(
+    name: &'static str,
+    id: &'static str,
+    prefixes: &'static [&'static str],
+) -> impl IntoElement {
+    let ext_id = SharedString::from(format!("ext:{id}"));
+    let prefix_text = if prefixes.is_empty() {
+        SharedString::from("无")
+    } else {
+        SharedString::from(prefixes.join(" / "))
+    };
+
+    view()
+        .w_full()
+        .flex_col()
+        .gap_2()
+        .child(section_title("扩展信息"))
+        .child(settings_card([
+            info_row("扩展名称", name, true).into_element(),
+            info_row("扩展标识", ext_id, true).into_element(),
+            info_row("命令前缀", prefix_text, false).into_element(),
+        ]))
+}

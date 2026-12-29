@@ -12,7 +12,8 @@ use nsh_core::storage::Storage;
 
 use crate::extensions::Extension;
 use crate::ui::{
-    info_row, section_title, segmented_control, setting_row, setting_switch, settings_card,
+    section_title, segmented_control, setting_row, setting_switch, settings_card, translate_icon,
+    translate_icon_on_primary,
 };
 
 const DEFAULT_TRANSLATE_SHORTCUT: &str = "ctrl+shift+t";
@@ -219,6 +220,10 @@ impl Extension for TranslateExtension {
         "扩展 · 搜狗翻译"
     }
 
+    fn description(&self) -> &'static str {
+        "内嵌 WebView 网页翻译窗口，支持搜狗、Google 与百度翻译引擎。"
+    }
+
     fn keywords(&self) -> Vec<String> {
         vec![
             "fanyi".to_owned(),
@@ -279,6 +284,14 @@ impl Extension for TranslateExtension {
         true
     }
 
+    fn settings_icon(&self) -> AnyElement {
+        translate_icon(16.0).into_element()
+    }
+
+    fn settings_header_icon(&self) -> AnyElement {
+        translate_icon_on_primary(32.0).into_element()
+    }
+
     fn render_settings(&self) -> Option<AnyElement> {
         let engine = self.engine;
         let auto_read_clipboard = self.auto_read_clipboard;
@@ -322,47 +335,31 @@ impl Extension for TranslateExtension {
         let page = view()
             .w_full()
             .flex_col()
-            .gap_5()
-            .child(
-                view()
-                    .flex_col()
-                    .gap_2()
-                    .child(section_title("翻译偏好"))
-                    .child(settings_card([
-                        setting_row(
-                            "翻译引擎",
-                            Some("选择打开翻译窗口时默认使用的在线服务"),
-                            engine_control,
-                            true,
-                        )
-                        .into_element(),
-                        setting_row(
-                            "自动读取剪贴板",
-                            Some("通过快捷键或无参数打开时自动翻译剪贴板文本"),
-                            clipboard_switch,
-                            true,
-                        )
-                        .into_element(),
-                        setting_row(
-                            "关闭窗口时",
-                            Some("隐藏复用可秒开不重载，完全关闭可释放 WebView 内存"),
-                            close_mode_control,
-                            false,
-                        )
-                        .into_element(),
-                    ])),
-            )
-            .child(
-                view()
-                    .flex_col()
-                    .gap_2()
-                    .child(section_title("扩展信息"))
-                    .child(settings_card([
-                        info_row("扩展名称", "Translate", true).into_element(),
-                        info_row("扩展标识", "ext:translate", true).into_element(),
-                        info_row("说明", "内嵌 WebView 网页翻译窗口", false).into_element(),
-                    ])),
-            );
+            .gap_2()
+            .child(section_title("翻译偏好"))
+            .child(settings_card([
+                setting_row(
+                    "翻译引擎",
+                    Some("选择打开翻译窗口时默认使用的在线服务"),
+                    engine_control,
+                    true,
+                )
+                .into_element(),
+                setting_row(
+                    "自动读取剪贴板",
+                    Some("通过快捷键或无参数打开时自动翻译剪贴板文本"),
+                    clipboard_switch,
+                    true,
+                )
+                .into_element(),
+                setting_row(
+                    "关闭窗口时",
+                    Some("隐藏复用可秒开不重载，完全关闭可释放 WebView 内存"),
+                    close_mode_control,
+                    false,
+                )
+                .into_element(),
+            ]));
 
         Some(page.into_element())
     }

@@ -14,7 +14,7 @@ use crate::clipboard::ClipboardExtension;
 use crate::commands::CommandRegistry;
 use crate::emoji::EmojiExtension;
 use crate::translate::TranslateExtension;
-use crate::ui::extension_icon;
+use crate::ui::{extension_icon, extension_icon_on_primary};
 
 /// 标准内置扩展抽象。
 pub trait Extension {
@@ -26,6 +26,11 @@ pub trait Extension {
 
     /// 副标题 / 描述。
     fn subtitle(&self) -> &'static str;
+
+    /// 设置页顶部展示的一句话功能介绍，默认回退到 `subtitle()`。
+    fn description(&self) -> &'static str {
+        self.subtitle()
+    }
 
     /// 搜索关键词。
     fn keywords(&self) -> Vec<String> {
@@ -70,7 +75,12 @@ pub trait Extension {
         extension_icon(16.0).into_element()
     }
 
-    /// 可选的独立设置页面（展示在设置窗口侧边栏的扩展分区中）。
+    /// 设置页头部主色卡片中展示的扩展图标（默认使用通用扩展图标）。
+    fn settings_header_icon(&self) -> AnyElement {
+        extension_icon_on_primary(32.0).into_element()
+    }
+
+    /// 可选的独立设置偏好分区（由设置窗口统一包裹扩展介绍与扩展信息）。
     fn render_settings(&self) -> Option<AnyElement> {
         None
     }

@@ -15,7 +15,7 @@ use nsh_core::storage::Storage;
 
 use crate::clipboard::platform;
 use crate::extensions::Extension;
-use crate::ui::smile_icon;
+use crate::ui::{smile_icon, smile_icon_on_primary};
 
 const STORAGE_KEY_RECENT: &str = "ext_emoji_recent";
 const STORAGE_KEY_SKIN_TONE: &str = "ext_emoji_skin_tone";
@@ -197,6 +197,10 @@ impl Extension for EmojiExtension {
         "扩展 · Emoji 表情选择器"
     }
 
+    fn description(&self) -> &'static str {
+        "内置 Unicode Emoji 选择器，回车自动粘贴到上一个窗口。"
+    }
+
     fn keywords(&self) -> Vec<String> {
         vec![
             "emoji".to_owned(),
@@ -269,6 +273,10 @@ impl Extension for EmojiExtension {
 
     fn settings_icon(&self) -> AnyElement {
         smile_icon(16.0).into_element()
+    }
+
+    fn settings_header_icon(&self) -> AnyElement {
+        smile_icon_on_primary(32.0).into_element()
     }
 
     fn render_settings(&self) -> Option<AnyElement> {

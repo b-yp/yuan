@@ -15,10 +15,10 @@ use crate::shortcut::DEFAULT_LAUNCHER_SHORTCUT;
 use crate::theme::{MAX_WINDOW_OPACITY, MIN_WINDOW_OPACITY};
 use crate::ui::{
     about_icon, app_icon, brand_logo, clearable_shortcut_recorder, command_icon, edit_icon,
-    extension_icon, file_icon, folder_icon, general_icon, info_row, keyboard_icon, link_icon,
-    link_row, quick_entry_icon, reset_shortcut_button, section_title, segmented_control,
-    setting_row, setting_slider, setting_switch, settings_card, shortcut_recorder,
-    sidebar_nav_item, trash_icon, upload_icon,
+    extension_icon, extension_info_section, extension_settings_header, file_icon, folder_icon,
+    general_icon, info_row, keyboard_icon, link_icon, link_row, quick_entry_icon,
+    reset_shortcut_button, section_title, segmented_control, setting_row, setting_slider,
+    setting_switch, settings_card, shortcut_recorder, sidebar_nav_item, trash_icon, upload_icon,
 };
 
 /// 设置窗口所需的响应式状态集合。
@@ -323,8 +323,21 @@ where
                             when(
                                 move || active_tab.get() == tab,
                                 move || {
-                                    ext.render_settings()
-                                        .unwrap_or_else(|| view().into_element())
+                                    let mut page = view().w_full().flex_col().gap_5().child(
+                                        extension_settings_header(
+                                            ext.settings_header_icon(),
+                                            ext.name(),
+                                            ext.description(),
+                                        ),
+                                    );
+                                    if let Some(prefs) = ext.render_settings() {
+                                        page = page.child(prefs);
+                                    }
+                                    page.child(extension_info_section(
+                                        ext.name(),
+                                        ext.id(),
+                                        ext.command_prefixes(),
+                                    ))
                                 },
                             )
                         })),

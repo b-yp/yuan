@@ -6,7 +6,6 @@
 
 mod file_preview;
 pub(crate) mod platform;
-mod settings;
 mod store;
 mod window;
 
@@ -16,9 +15,8 @@ use std::time::Duration;
 use nsh_core::element::desktop::WindowRef;
 use nsh_core::prelude::*;
 use nsh_core::storage::Storage;
-
 use crate::extensions::Extension;
-use crate::ui::clipboard_icon;
+use crate::ui::{clipboard_icon, clipboard_icon_on_primary};
 
 use self::platform::CapturedClipboard;
 use self::store::{ClipboardItem, ClipboardKind, ClipboardStore};
@@ -473,6 +471,10 @@ impl Extension for ClipboardExtension {
         "扩展 · 剪贴板历史"
     }
 
+    fn description(&self) -> &'static str {
+        "搜索并重新粘贴之前复制过的文本、图片与文件。"
+    }
+
     fn keywords(&self) -> Vec<String> {
         vec![
             "clipboard".to_owned(),
@@ -562,7 +564,11 @@ impl Extension for ClipboardExtension {
         clipboard_icon(16.0).into_element()
     }
 
+    fn settings_header_icon(&self) -> AnyElement {
+        clipboard_icon_on_primary(32.0).into_element()
+    }
+
     fn render_settings(&self) -> Option<AnyElement> {
-        Some(settings::render_clipboard_settings())
+        None
     }
 }

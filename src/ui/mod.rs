@@ -11,13 +11,17 @@ pub mod status_bar;
 pub mod switch;
 
 pub use button::{logo_button, sidebar_nav_item};
-pub use card::{info_row, link_row, section_title, setting_row, settings_card};
+pub use card::{
+    extension_info_section, extension_settings_header, info_row, link_row, section_title,
+    setting_row, settings_card,
+};
 pub use icons::{
     about_icon, app_icon, brand_logo, check_icon, chevron_down_icon, clipboard_icon,
-    clipboard_icon_on_primary, command_icon, copy_icon, edit_icon, extension_icon, file_icon,
-    files_icon, folder_icon, general_icon, image_icon, keyboard_icon, link_icon, pin_icon,
-    quick_entry_icon, rotate_ccw_icon, search_icon, smile_icon, smile_icon_on_primary, star_icon,
-    text_icon, trash_icon, upload_icon,
+    clipboard_icon_on_primary, command_icon, copy_icon, edit_icon, extension_icon,
+    extension_icon_on_primary, file_icon, files_icon, folder_icon, general_icon, image_icon,
+    keyboard_icon, link_icon, pin_icon, quick_entry_icon, rotate_ccw_icon, search_icon,
+    smile_icon, smile_icon_on_primary, star_icon, text_icon, translate_icon,
+    translate_icon_on_primary, trash_icon, upload_icon,
 };
 pub use list_item::app_row;
 pub use segmented::segmented_control;
