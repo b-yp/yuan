@@ -3,7 +3,6 @@
 use nsh_base::{button, input, theme, tooltip};
 use nsh_core::desktop::{TitleBarOptions, TitleBarStyle, WindowAttributes, WindowKind, WindowPosition};
 use nsh_core::element::desktop::{WindowRef, current_window, title_bar, window as app_window};
-use nsh_core::file_dialog::OpenDialog;
 use nsh_core::platform::Appearance;
 use nsh_core::prelude::*;
 
@@ -551,7 +550,9 @@ fn quick_entries_page(entries: Signal<Vec<QuickEntry>>) -> impl IntoElement {
 
     let pick_folders = move || {
         spawn(async move {
-            if let Ok(Some(paths)) = pick_paths(OpenDialog::folders().multiple(true)).await {
+            if let Ok(paths) = file_dialog().open_folders().await
+                && !paths.is_empty()
+            {
                 let result = quick_entries::add_paths(entries, paths);
                 set_feedback(result, "未选择有效文件夹");
             }
@@ -560,7 +561,9 @@ fn quick_entries_page(entries: Signal<Vec<QuickEntry>>) -> impl IntoElement {
 
     let pick_files = move || {
         spawn(async move {
-            if let Ok(Some(paths)) = pick_paths(OpenDialog::files().multiple(true)).await {
+            if let Ok(paths) = file_dialog().open_files().await
+                && !paths.is_empty()
+            {
                 let result = quick_entries::add_paths(entries, paths);
                 set_feedback(result, "未选择有效文件");
             }
