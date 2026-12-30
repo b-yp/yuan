@@ -1,10 +1,42 @@
 //! SVG icon helpers from one consistent stroke family.
 
+use std::sync::OnceLock;
+
 use nsh_base::theme;
-use nsh_core::element::{ImageSrc, Svg, svg};
+use nsh_core::element::{Image, ImageSrc, Svg, image, svg};
 use nsh_core::prelude::*;
 
-const BRAND_LOGO_SVG: &str = include_str!("../../assets/logo.svg");
+const BRAND_LOGO_PNG: &[u8] = include_bytes!("../../assets/icon.png");
+
+fn brand_logo_uri() -> SharedString {
+    static URI: OnceLock<SharedString> = OnceLock::new();
+    URI.get_or_init(|| {
+        const TABLE: &[u8; 64] =
+            b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+        let mut out = String::with_capacity(22 + BRAND_LOGO_PNG.len().div_ceil(3) * 4);
+        out.push_str("data:image/png;base64,");
+        for chunk in BRAND_LOGO_PNG.chunks(3) {
+            let b0 = chunk[0] as u32;
+            let b1 = chunk.get(1).copied().unwrap_or(0) as u32;
+            let b2 = chunk.get(2).copied().unwrap_or(0) as u32;
+            let n = (b0 << 16) | (b1 << 8) | b2;
+            out.push(TABLE[((n >> 18) & 0x3f) as usize] as char);
+            out.push(TABLE[((n >> 12) & 0x3f) as usize] as char);
+            out.push(if chunk.len() > 1 {
+                TABLE[((n >> 6) & 0x3f) as usize] as char
+            } else {
+                '='
+            });
+            out.push(if chunk.len() > 2 {
+                TABLE[(n & 0x3f) as usize] as char
+            } else {
+                '='
+            });
+        }
+        SharedString::from(out)
+    })
+    .clone()
+}
 
 const SEARCH_SVG: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>"#;
 
@@ -98,9 +130,12 @@ pub fn enter_icon() -> Svg {
         .text_color(move || theme().foreground.opacity(0.85))
 }
 
-/// Brand logo SVG rendered at the given pixel size.
-pub fn brand_logo(size: f32) -> Svg {
-    svg(ImageSrc::svg_markup(BRAND_LOGO_SVG)).size(px(size))
+/// Brand logo rendered from the pre-rendered PNG asset so the Gaussian glow
+/// matches `assets/logo.svg` without triggering SVG filter warnings.
+pub fn brand_logo(size: f32) -> Image {
+    image(ImageSrc::from(brand_logo_uri()))
+        .size(px(size))
+        .object_fit(ResizeMode::Contain)
 }
 
 /// 关于页面的信息图标。

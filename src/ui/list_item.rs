@@ -72,14 +72,18 @@ where
                         .child(when(move || kind() == EntryKind::Command, || command_icon(17.0)))
                         .child(when(move || kind() == EntryKind::App, app_icon)),
                 )
-                .child(
-                    image(move || icon().unwrap_or_else(|| ImageSrc::from("")))
-                        .absolute()
-                        .inset_0()
-                        .size(px(28.0))
-                        .rounded(px(6.0))
-                        .object_fit(ResizeMode::Contain),
-                ),
+                .child(when(
+                    move || icon().is_some(),
+                    move || {
+                        let last = icon();
+                        image(move || icon().or_else(|| last.clone()).expect("icon present"))
+                            .absolute()
+                            .inset_0()
+                            .size(px(28.0))
+                            .rounded(px(6.0))
+                            .object_fit(ResizeMode::Contain)
+                    },
+                )),
         )
         .child(name_text)
         .child(subtitle_text)
