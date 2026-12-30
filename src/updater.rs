@@ -389,21 +389,32 @@ enum CheckError {
     Message(String),
 }
 
-/// 查找打包产物中的 `assets/nsh-updater.json`。
+/// 查找打包产物中的 `nsh/assets/nsh-updater.json`（与 `nsh-updater::install::resources` 路径一致）。
 fn load_packaged_config() -> Option<(Vec<u8>, Config)> {
     let exe = std::env::current_exe().ok()?;
     let exe_dir = exe.parent()?;
 
     let candidates = if cfg!(target_os = "macos") {
-        // macOS: <App>.app/Contents/Resources/assets/nsh-updater.json
+        // macOS: <App>.app/Contents/Resources/nsh/assets/nsh-updater.json
         vec![
+            exe_dir.parent().map(|contents| {
+                contents
+                    .join("Resources")
+                    .join("nsh")
+                    .join("assets")
+                    .join(CONFIG_ASSET)
+            }),
             exe_dir
                 .parent()
                 .map(|contents| contents.join("Resources").join("assets").join(CONFIG_ASSET)),
-            Some(exe_dir.join("assets").join(CONFIG_ASSET)),
+            Some(exe_dir.join("nsh").join("assets").join(CONFIG_ASSET)),
         ]
     } else {
-        vec![Some(exe_dir.join("assets").join(CONFIG_ASSET))]
+        // Windows / Linux: <AppDir>/nsh/assets/nsh-updater.json
+        vec![
+            Some(exe_dir.join("nsh").join("assets").join(CONFIG_ASSET)),
+            Some(exe_dir.join("assets").join(CONFIG_ASSET)),
+        ]
     };
 
     for path in candidates.into_iter().flatten() {
