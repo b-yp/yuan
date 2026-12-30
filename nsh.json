@@ -5,5 +5,8 @@
   "build": 1,
   "icon": "assets/icon.png",
   "rust": ".",
-  "root": "App"
+  "root": "App",
+  "updater": {
+    "github": "b-yp/yuan"
+  }
 }

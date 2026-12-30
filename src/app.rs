@@ -6,7 +6,7 @@ use nsh_core::prelude::*;
 
 use crate::apps::AppEntry;
 use crate::extensions::ExtensionHost;
-use crate::{autostart, commands, launcher, quick_entries, settings, shortcut, theme, tray};
+use crate::{autostart, commands, launcher, quick_entries, settings, shortcut, theme, tray, updater};
 
 /// 应用根组件。
 #[component]
@@ -18,7 +18,9 @@ pub fn App() -> impl IntoElement {
 
     let open = signal(true);
     let settings_open = signal(false);
+    let settings_active_tab = signal(settings::SettingsTab::General);
     let settings_win = signal(None::<WindowRef>);
+    let update_state = updater::UpdateState::new();
     let initial_appearance = theme::load_appearance();
     theme::apply_appearance(initial_appearance);
     let appearance = signal(initial_appearance);
@@ -40,6 +42,7 @@ pub fn App() -> impl IntoElement {
 
     launcher::load_apps_async(all_apps, loading);
     autostart::refresh_launch_at_login(app_owner, autostart_enabled);
+    updater::start_background_checks(update_state);
 
     let close_launcher = move || {
         open.set(false);
@@ -65,6 +68,11 @@ pub fn App() -> impl IntoElement {
         }
     };
 
+    let open_settings_about = move || {
+        settings_active_tab.set(settings::SettingsTab::About);
+        open_settings();
+    };
+
     let command_registry = signal(commands::build_builtin_registry(
         &extensions,
         open_settings,
@@ -87,6 +95,8 @@ pub fn App() -> impl IntoElement {
         command_entries,
         entry_bindings,
         entry_hotkey_error,
+        active_tab: settings_active_tab,
+        update: update_state,
     };
 
     let launch_selected = move |app: &AppEntry| {
@@ -169,9 +179,11 @@ pub fn App() -> impl IntoElement {
             loading,
             query,
             window_opacity,
+            update_state,
             close_launcher,
             launch_selected,
             open_settings,
+            open_settings_about,
         )
         .into_element(),
         settings::settings_window(

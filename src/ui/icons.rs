@@ -60,6 +60,10 @@ const CHEVRON_DOWN_SVG: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBo
 
 const CHECK_SVG: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>"#;
 
+const ARROW_DOWN_SVG: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14"/><path d="m19 12-7 7-7-7"/></svg>"#;
+
+const X_SVG: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>"#;
+
 const TEXT_SVG: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M17 6.1H3"/><path d="M21 12.1H3"/><path d="M15.1 18H3"/></svg>"#;
 
 const SMILE_SVG: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M8 14s1.5 2 4 2 4-2 4-2"/><line x1="9" x2="9.01" y1="9" y2="9"/><line x1="15" x2="15.01" y1="9" y2="9"/></svg>"#;
@@ -292,6 +296,27 @@ pub fn check_icon(size: f32) -> Svg {
     svg(ImageSrc::svg_markup(CHECK_SVG))
         .size(px(size))
         .text_color(move || theme().primary)
+}
+
+/// 主色背景上的勾选图标。
+pub fn check_icon_on_primary(size: f32) -> Svg {
+    svg(ImageSrc::svg_markup(CHECK_SVG))
+        .size(px(size))
+        .text_color(move || theme().primary_foreground)
+}
+
+/// 下载/更新箭头图标。
+pub fn arrow_down_icon(size: f32) -> Svg {
+    svg(ImageSrc::svg_markup(ARROW_DOWN_SVG))
+        .size(px(size))
+        .text_color(move || theme().primary_foreground)
+}
+
+/// 关闭（×）图标。
+pub fn x_icon(size: f32) -> Svg {
+    svg(ImageSrc::svg_markup(X_SVG))
+        .size(px(size))
+        .text_color(move || theme().muted_foreground)
 }
 
 /// 文本分类图标。

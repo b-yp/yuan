@@ -17,7 +17,7 @@ fn main() -> impl std::process::Termination {
         platform::AppOptions {
             title: "yuan".to_owned(),
             #[cfg(any(target_os = "linux", target_os = "windows"))]
-            app_id: "com.example.yuan".to_owned(),
+            app_id: "io.github.b-yp.yuan".to_owned(),
             #[cfg(target_os = "windows")]
             icon: Some(std::path::PathBuf::from(concat!(
                 env!("CARGO_MANIFEST_DIR"),

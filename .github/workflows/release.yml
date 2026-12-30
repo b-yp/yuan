@@ -85,11 +85,13 @@ jobs:
             windows)
               nsh package --target windows -o "$out" "${args[@]}"
               (cd "$out" && 7z a -tzip "$GITHUB_WORKSPACE/dist/$ASSET" yuan > /dev/null)
+              cp "dist/$ASSET" "dist/yuan-$version-windows-${{ matrix.arch }}.zip"
               ;;
             macos)
               nsh package --target macos --arch aarch64 --sign - -o "$out" "${args[@]}"
               codesign --verify --deep --strict "$out/yuan.app"
               COPYFILE_DISABLE=1 tar -czf "dist/$ASSET" -C "$out" yuan.app
+              cp "dist/$ASSET" "dist/yuan-$version-macos-aarch64.tar.gz"
               ;;
           esac
           ls -l "$out" dist
@@ -97,7 +99,9 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.asset }}
-          path: dist/${{ matrix.asset }}
+          path: |
+            dist/${{ matrix.asset }}
+            dist/yuan-*
           if-no-files-found: error
 
   release:
@@ -113,6 +117,27 @@ jobs:
         with:
           path: dist
           merge-multiple: true
+
+      - uses: native-shell/setup-nsh@v1
+        with:
+          version: "0.11.1"
+
+      - name: Update manifest
+        env:
+          YUAN_UPDATE_KEY: ${{ secrets.YUAN_UPDATE_KEY }}
+        run: |
+          version="$(node -p "require('./nsh.json').version")"
+          [ "$GITHUB_REF_TYPE" != tag ] || version="${GITHUB_REF_NAME#v}"
+          tag="v$version"
+          python3 -c 'import json,sys; p="nsh.json"; d=json.load(open(p)); d["version"]=sys.argv[1]; json.dump(d,open(p,"w"),indent=2)' "$version"
+          args=(--base-url "https://github.com/${{ github.repository }}/releases/download/$tag" -o dist)
+          if [ -n "$YUAN_UPDATE_KEY" ]; then
+            key="$RUNNER_TEMP/yuan-update.secret"
+            printf '%s' "$YUAN_UPDATE_KEY" > "$key"
+            args+=(--key "$key")
+          fi
+          nsh update-manifest dist/yuan-"$version"-* "${args[@]}"
+          rm -f "$RUNNER_TEMP/yuan-update.secret"
 
       - name: Checksums
         run: |

@@ -17,8 +17,9 @@ use crate::extensions::ExtensionHost;
 use crate::quick_entries::QuickEntry;
 use crate::ui::{
     about_icon, brand_logo, extension_icon, extension_info_section, extension_settings_header,
-    general_icon, keyboard_icon, quick_entry_icon, sidebar_nav_item,
+    general_icon, keyboard_icon, quick_entry_icon, sidebar_nav_item, update_notice,
 };
+use crate::updater::UpdateState;
 
 use self::about::about_page;
 use self::general::general_page;
@@ -40,6 +41,8 @@ pub struct GeneralSettingsState {
     pub command_entries: Signal<Vec<AppEntry>>,
     pub entry_bindings: Signal<EntryBindings>,
     pub entry_hotkey_error: Signal<Option<String>>,
+    pub active_tab: Signal<SettingsTab>,
+    pub update: UpdateState,
 }
 
 /// 设置页面导航分类。
@@ -176,7 +179,8 @@ where
     F7: Fn(String) + Copy + 'static,
     F8: Fn() + Copy + 'static,
 {
-    let active_tab = signal(SettingsTab::General);
+    let active_tab = state.active_tab;
+    let update = state.update;
     let recording_shortcut = signal(false);
     let settings_extensions = extensions.settings_extensions();
     let has_extensions = !settings_extensions.is_empty();
@@ -193,7 +197,7 @@ where
                 SettingsTab::About => "关于",
                 SettingsTab::Extension(_) => "扩展",
             };
-            sidebar_nav_item(
+            let nav_item = sidebar_nav_item(
                 tab_label,
                 tab.icon(),
                 move || active_tab.get() == tab,
@@ -201,7 +205,28 @@ where
                     recording_shortcut.set(false);
                     active_tab.set(tab);
                 },
-            )
+            );
+            if tab == SettingsTab::About {
+                view()
+                    .w_full()
+                    .relative()
+                    .child(nav_item)
+                    .child(when(
+                        move || update.phase.with(|p| p.has_badge()),
+                        move || {
+                            view()
+                                .absolute()
+                                .right_3()
+                                .top(px(14.0))
+                                .size(px(7.0))
+                                .rounded_full()
+                                .bg(move || theme().primary)
+                        },
+                    ))
+                    .into_element()
+            } else {
+                nav_item.into_element()
+            }
         }));
 
     let mut sidebar_body = view().flex_1().min_h(px(0.0)).p_2().flex_col().child(core_nav);
@@ -320,7 +345,7 @@ where
                         ))
                         .child(when(
                             move || active_tab.get() == SettingsTab::About,
-                            about_page,
+                            move || about_page(update),
                         ))
                         .children(ext_host.settings_extensions().into_iter().map(move |ext| {
                             let tab = SettingsTab::Extension(ext.id());
@@ -368,6 +393,7 @@ where
     view()
         .flex_1()
         .h_full()
+        .relative()
         .bg(move || theme().background)
         .flex_row()
         .on_key_down(move |event: &nsh_core::KeyEvent| {
@@ -379,4 +405,8 @@ where
         .child(sidebar)
         .child(view().w(px(1.0)).h_full().bg(move || theme().border))
         .child(detail_pane)
+        .child(update_notice(update, move || {
+            recording_shortcut.set(false);
+            active_tab.set(SettingsTab::About);
+        }))
 }

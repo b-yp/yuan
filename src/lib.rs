@@ -16,6 +16,7 @@ pub mod theme;
 pub mod translate;
 pub mod tray;
 pub mod ui;
+pub mod updater;
 
 use nsh_core::prelude::*;
 
