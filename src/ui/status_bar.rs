@@ -1,6 +1,6 @@
 //! Bottom status bar for the launcher popup.
 
-use nsh_base::theme;
+use nsh_base::{button, theme};
 use nsh_core::prelude::*;
 
 use super::icons::{arrow_up_down_icon, enter_icon};
@@ -43,6 +43,22 @@ where
     F1: Fn() -> SharedString + 'static,
     F2: Fn() -> SharedString + 'static,
 {
+    status_bar_with_update(status_text, submit_label, || None, || {})
+}
+
+/// Renders the bottom status bar with an optional clickable update badge on the left.
+pub fn status_bar_with_update<F1, F2, F3, F4>(
+    status_text: F1,
+    submit_label: F2,
+    update_badge: F3,
+    on_press_update: F4,
+) -> impl IntoElement
+where
+    F1: Fn() -> SharedString + 'static,
+    F2: Fn() -> SharedString + 'static,
+    F3: Fn() -> Option<SharedString> + Copy + 'static,
+    F4: Fn() + Copy + 'static,
+{
     let esc_label = text("Esc")
         .text_size(px(11.0))
         .font_weight(FontWeight::MEDIUM)
@@ -60,9 +76,45 @@ where
                 .items_center()
                 .justify_between()
                 .child(
-                    text(status_text)
-                        .text_xs()
-                        .text_color(move || theme().muted_foreground),
+                    view()
+                        .flex_row()
+                        .items_center()
+                        .gap_2p5()
+                        .child(
+                            text(status_text)
+                                .text_xs()
+                                .text_color(move || theme().muted_foreground),
+                        )
+                        .child(when(
+                            move || update_badge().is_some(),
+                            move || {
+                                button()
+                                    .h(px(20.0))
+                                    .px_2()
+                                    .rounded_full()
+                                    .flex_row()
+                                    .items_center()
+                                    .gap_1p5()
+                                    .bg(move || theme().primary.opacity(0.12))
+                                    .hover(|s| s.bg(move || theme().primary.opacity(0.2)))
+                                    .active(|s| s.bg(move || theme().primary.opacity(0.25)))
+                                    .on_press(on_press_update)
+                                    .child(
+                                        view()
+                                            .size(px(6.0))
+                                            .rounded_full()
+                                            .bg(move || theme().primary),
+                                    )
+                                    .child(
+                                        text(move || {
+                                            update_badge().unwrap_or_else(|| SharedString::from(""))
+                                        })
+                                        .text_size(px(11.0))
+                                        .font_weight(FontWeight::MEDIUM)
+                                        .text_color(move || theme().primary),
+                                    )
+                            },
+                        )),
                 )
                 .child(
                     view()

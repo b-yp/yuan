@@ -61,6 +61,7 @@ fn TestLauncher() -> impl IntoElement {
     let settings_opened = signal(false);
 
     let launcher_panel_opacity = signal(0.85f32);
+    let update = nsh_app_yuan::updater::UpdateState::new();
 
     view().flex_1().child(
         view().flex_1().child(launcher_panel(
@@ -72,8 +73,10 @@ fn TestLauncher() -> impl IntoElement {
             loading,
             query,
             launcher_panel_opacity,
+            update,
             || {},
             move |app| launched.set(app.name.clone()),
+            move || settings_opened.set(true),
             move || settings_opened.set(true),
         )),
     )
@@ -159,6 +162,8 @@ fn TestSettings() -> impl IntoElement {
         command_entries: signal(Vec::new()),
         entry_bindings: signal(nsh_app_yuan::bindings::EntryBindings::default()),
         entry_hotkey_error: signal(None),
+        active_tab: signal(nsh_app_yuan::settings::SettingsTab::General),
+        update: nsh_app_yuan::updater::UpdateState::new(),
     };
     view()
         .flex_1()
@@ -256,6 +261,8 @@ fn TestCustomShortcutSettings() -> impl IntoElement {
         command_entries: signal(Vec::new()),
         entry_bindings: signal(nsh_app_yuan::bindings::EntryBindings::default()),
         entry_hotkey_error: signal(None),
+        active_tab: signal(nsh_app_yuan::settings::SettingsTab::General),
+        update: nsh_app_yuan::updater::UpdateState::new(),
     };
     view()
         .flex_1()

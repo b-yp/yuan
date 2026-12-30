@@ -12,7 +12,8 @@ use crate::apps::{self, AppEntry};
 use crate::bindings::EntryBindings;
 use crate::commands::CommandRegistry;
 use crate::quick_entries::{self, QuickEntry};
-use crate::ui::{app_row, logo_button, search_icon, status_bar};
+use crate::ui::{app_row, logo_button, search_icon, status_bar_with_update};
+use crate::updater::UpdateState;
 
 /// Spawns background application scanning followed by asynchronous icon loading.
 pub fn load_apps_async(all_apps: Signal<Vec<AppEntry>>, loading: Signal<bool>) {
@@ -55,7 +56,8 @@ pub fn load_apps_async(all_apps: Signal<Vec<AppEntry>>, loading: Signal<bool>) {
 }
 
 /// Launcher popup window wrapping [`launcher_panel`].
-pub fn launcher_window<F1, F2, F3>(
+#[allow(clippy::too_many_arguments)]
+pub fn launcher_window<F1, F2, F3, F4>(
     open: Signal<bool>,
     all_apps: Signal<Vec<AppEntry>>,
     quick_entries: Signal<Vec<QuickEntry>>,
@@ -65,14 +67,17 @@ pub fn launcher_window<F1, F2, F3>(
     loading: Signal<bool>,
     query: Signal<String>,
     window_opacity: Signal<f32>,
+    update: UpdateState,
     on_close: F1,
     on_launch: F2,
     on_open_settings: F3,
+    on_open_updates: F4,
 ) -> impl IntoElement
 where
     F1: Fn() + Copy + 'static,
     F2: Fn(&AppEntry) + Copy + 'static,
     F3: Fn() + Copy + 'static,
+    F4: Fn() + Copy + 'static,
 {
     let mut attrs = WindowAttributes::default();
     attrs.transparent = Some(true);
@@ -96,15 +101,18 @@ where
                 loading,
                 query,
                 window_opacity,
+                update,
                 on_close,
                 on_launch,
                 on_open_settings,
+                on_open_updates,
             )
         })
 }
 
 /// Launcher panel: search input + virtualized filtered application & quick entry list.
-pub fn launcher_panel<F1, F2, F3>(
+#[allow(clippy::too_many_arguments)]
+pub fn launcher_panel<F1, F2, F3, F4>(
     all_apps: Signal<Vec<AppEntry>>,
     quick_entries: Signal<Vec<QuickEntry>>,
     command_entries: Signal<Vec<AppEntry>>,
@@ -113,14 +121,17 @@ pub fn launcher_panel<F1, F2, F3>(
     loading: Signal<bool>,
     query: Signal<String>,
     window_opacity: Signal<f32>,
+    update: UpdateState,
     on_close: F1,
     on_launch: F2,
     on_open_settings: F3,
+    on_open_updates: F4,
 ) -> impl IntoElement
 where
     F1: Fn() + Copy + 'static,
     F2: Fn(&AppEntry) + Copy + 'static,
     F3: Fn() + Copy + 'static,
+    F4: Fn() + Copy + 'static,
 {
     let selected_index = signal(0usize);
     let composing = signal(false);
@@ -316,7 +327,7 @@ where
                     .flex_1(),
                 ),
         )
-        .child(status_bar(
+        .child(status_bar_with_update(
             move || {
                 if loading.get() {
                     SharedString::from("正在扫描应用…")
@@ -343,5 +354,11 @@ where
                 });
                 hint.unwrap_or_else(|| SharedString::from("打开"))
             },
+            move || update.phase.with(updater_badge_label),
+            on_open_updates,
         ))
+}
+
+fn updater_badge_label(phase: &crate::updater::UpdatePhase) -> Option<SharedString> {
+    phase.badge_label()
 }
