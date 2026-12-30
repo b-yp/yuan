@@ -6,7 +6,10 @@
 
 mod file_preview;
 pub(crate) mod platform;
+mod preview;
+mod rows;
 mod store;
+mod time_section;
 mod window;
 
 use std::rc::Rc;
