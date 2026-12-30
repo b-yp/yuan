@@ -1,0 +1,140 @@
+# Packages yuan for Windows (x86_64, aarch64) and macOS (aarch64).
+# Pushing to master/main (or a `v*` tag) builds all targets and creates/updates the GitHub Release.
+#
+# Assets carry no version so `releases/latest/download/<asset>` always resolves:
+# - `yuan-windows-x86_64.zip`
+# - `yuan-windows-aarch64.zip`
+# - `yuan-macos-aarch64.tar.gz`
+name: Release
+
+on:
+  push:
+    branches: [master, main]
+    tags: ["v*"]
+    paths-ignore:
+      - "docs/**"
+      - "**.md"
+      - ".github/workflows/ci.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  # A newer push to master/main cancels the older build. A tag release always finishes.
+  cancel-in-progress: ${{ github.ref_type != 'tag' }}
+
+env:
+  CARGO_TERM_COLOR: always
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  package:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            platform: windows
+            arch: x86_64
+            asset: yuan-windows-x86_64.zip
+          - os: windows-11-arm
+            platform: windows
+            arch: aarch64
+            asset: yuan-windows-aarch64.zip
+          - os: macos-15
+            platform: macos
+            arch: aarch64
+            asset: yuan-macos-aarch64.tar.gz
+    runs-on: ${{ matrix.os }}
+    env:
+      ASSET: ${{ matrix.asset }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - id: nsh
+        uses: native-shell/setup-nsh@v1
+        with:
+          version: "0.11.1"
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.platform }}-${{ matrix.arch }}-nsh-${{ steps.nsh.outputs.cachekey }}
+          save-if: ${{ github.ref == 'refs/heads/master' || github.ref == 'refs/heads/main' }}
+          workspaces: |
+            .
+            .nsh/rust-describe -> ../../target
+
+      - name: Package
+        run: |
+          version="$(node -p "require('./nsh.json').version")"
+          [ "$GITHUB_REF_TYPE" != tag ] || version="${GITHUB_REF_NAME#v}"
+          IFS=. read -r major minor patch <<< "${version%%[-+]*}"
+          build="$(( major * 10000 + minor * 100 + patch ))"
+          args=(--app-version "$version" --build "$build")
+          out="$RUNNER_TEMP/out"
+          mkdir -p dist
+
+          case "${{ matrix.platform }}" in
+            windows)
+              nsh package --target windows -o "$out" "${args[@]}"
+              (cd "$out" && 7z a -tzip "$GITHUB_WORKSPACE/dist/$ASSET" yuan > /dev/null)
+              ;;
+            macos)
+              nsh package --target macos --arch aarch64 --sign - -o "$out" "${args[@]}"
+              codesign --verify --deep --strict "$out/yuan.app"
+              COPYFILE_DISABLE=1 tar -czf "dist/$ASSET" -C "$out" yuan.app
+              ;;
+          esac
+          ls -l "$out" dist
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.asset }}
+          path: dist/${{ matrix.asset }}
+          if-no-files-found: error
+
+  release:
+    needs: package
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Checksums
+        run: |
+          cd dist
+          sha256sum yuan-* > SHA256SUMS
+          cat SHA256SUMS
+
+      - name: Create or update GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="$(node -p "require('./nsh.json').version")"
+          [ "$GITHUB_REF_TYPE" != tag ] || version="${GITHUB_REF_NAME#v}"
+          tag="v$version"
+
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "Release $tag already exists, updating assets..."
+            gh release upload "$tag" dist/* --clobber
+          else
+            echo "Creating release $tag..."
+            gh release create "$tag" dist/* \
+              --target "$GITHUB_SHA" \
+              --title "yuan $version" \
+              --generate-notes
+          fi
