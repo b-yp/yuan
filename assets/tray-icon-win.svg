@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" fill="none">
+  <defs>
+    <linearGradient id="bg-grad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#141824" />
+      <stop offset="100%" stop-color="#0B0D14" />
+    </linearGradient>
+    <linearGradient id="top-wing" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#A8EDFF" />
+      <stop offset="55%" stop-color="#76DAFF" />
+      <stop offset="100%" stop-color="#58BFFF" />
+    </linearGradient>
+    <linearGradient id="bottom-wing" x1="0%" y1="100%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#4A7DFF" />
+      <stop offset="55%" stop-color="#5B8EFF" />
+      <stop offset="100%" stop-color="#6B68F5" />
+    </linearGradient>
+    <linearGradient id="cursor-grad" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#FFF9EE" />
+      <stop offset="100%" stop-color="#F7E8CC" />
+    </linearGradient>
+    <radialGradient id="ambient" cx="46%" cy="46%" r="44%">
+      <stop offset="0%" stop-color="#5B8EFF" stop-opacity="0.22" />
+      <stop offset="100%" stop-color="#0B0D14" stop-opacity="0" />
+    </radialGradient>
+  </defs>
+
+  <!-- 针对小尺寸托盘优化的饱满圆角背景，兼容深浅色任务栏 -->
+  <rect x="8" y="8" width="496" height="496" rx="112" fill="url(#bg-grad)" />
+  <rect x="8" y="8" width="496" height="496" rx="112" fill="url(#ambient)" />
+
+  <!-- 等比放大并居中的对称 prompt 符号 -->
+  <g transform="translate(256 256) scale(1.26) translate(-262 -254)">
+    <path
+      d="M153.7 149.2 Q144 134 160.1 142.0 L327.9 226.0 Q335.95 230 335.95 234 L208 234 Z"
+      fill="url(#top-wing)"
+    />
+    <path
+      d="M153.7 318.8 Q144 334 160.1 326.0 L327.9 242.0 Q335.95 238 335.95 234 L208 234 Z"
+      fill="url(#bottom-wing)"
+    />
+    <rect x="268" y="342" width="112" height="34" rx="17" fill="url(#cursor-grad)" />
+  </g>
+</svg>

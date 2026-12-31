@@ -1,3 +1,7 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="none">
-  <circle cx="12" cy="12" r="8" stroke="currentColor" stroke-width="2.2" />
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="118 110 288 288" width="24" height="24" fill="none">
+  <path
+    d="M153.7 149.2 Q144 134 160.1 142.0 L327.9 226.0 Q335.95 230 335.95 234 Q335.95 238 327.9 242.0 L160.1 326.0 Q144 334 153.7 318.8 L208 234 Z"
+    fill="currentColor"
+  />
+  <rect x="268" y="342" width="112" height="34" rx="17" fill="currentColor" />
 </svg>
