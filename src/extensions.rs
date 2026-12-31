@@ -12,6 +12,7 @@ use nsh_core::element::ImageSrc;
 use nsh_core::prelude::*;
 
 use crate::bindings::extension_entry_id;
+use crate::calculator::CalculatorExtension;
 use crate::clipboard::ClipboardExtension;
 use crate::commands::CommandRegistry;
 use crate::emoji::EmojiExtension;
@@ -118,6 +119,7 @@ impl ExtensionHost {
             Rc::new(TranslateExtension::new()),
             Rc::new(ClipboardExtension::new()),
             Rc::new(EmojiExtension::new()),
+            Rc::new(CalculatorExtension::new()),
         ])
     }
 

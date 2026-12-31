@@ -12,6 +12,7 @@ nsh-base = "0.11.1"
 nsh-updater = "0.11.1"
 env_logger = "0.11"
 ib-matcher = { version = "0.4.5", features = ["pinyin"] }
+fend-core = "1.5"
 rusqlite = { version = "0.32", features = ["bundled"] }
 ureq = "3"
 

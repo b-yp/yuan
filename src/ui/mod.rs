@@ -17,7 +17,8 @@ pub use card::{
     setting_row, settings_card,
 };
 pub use icons::{
-    about_icon, app_icon, arrow_down_icon, brand_logo, check_icon, check_icon_on_primary,
+    about_icon, app_icon, arrow_down_icon, brand_logo, calculator_ext_icon,
+    calculator_ext_icon_src, check_icon, check_icon_on_primary,
     chevron_down_icon, clipboard_ext_icon, clipboard_ext_icon_src, clipboard_icon,
     clipboard_icon_on_primary, command_icon, copy_icon, edit_icon, emoji_ext_icon,
     emoji_ext_icon_src, extension_icon, extension_icon_on_primary, file_icon, files_icon,
