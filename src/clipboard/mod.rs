@@ -16,10 +16,11 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use nsh_core::element::desktop::WindowRef;
+use nsh_core::element::ImageSrc;
 use nsh_core::prelude::*;
 use nsh_core::storage::Storage;
 use crate::extensions::Extension;
-use crate::ui::{clipboard_icon, clipboard_icon_on_primary};
+use crate::ui::{clipboard_ext_icon, clipboard_ext_icon_src};
 
 use self::platform::CapturedClipboard;
 use self::store::{ClipboardItem, ClipboardKind, ClipboardStore};
@@ -563,12 +564,16 @@ impl Extension for ClipboardExtension {
         true
     }
 
+    fn launcher_icon(&self) -> Option<ImageSrc> {
+        Some(clipboard_ext_icon_src())
+    }
+
     fn settings_icon(&self) -> AnyElement {
-        clipboard_icon(16.0).into_element()
+        clipboard_ext_icon(18.0).into_element()
     }
 
     fn settings_header_icon(&self) -> AnyElement {
-        clipboard_icon_on_primary(32.0).into_element()
+        clipboard_ext_icon(64.0).into_element()
     }
 
     fn render_settings(&self) -> Option<AnyElement> {

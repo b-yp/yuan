@@ -18,11 +18,13 @@ pub use card::{
 };
 pub use icons::{
     about_icon, app_icon, arrow_down_icon, brand_logo, check_icon, check_icon_on_primary,
-    chevron_down_icon, clipboard_icon, clipboard_icon_on_primary, command_icon, copy_icon,
-    edit_icon, extension_icon, extension_icon_on_primary, file_icon, files_icon, folder_icon,
-    general_icon, image_icon, keyboard_icon, link_icon, pin_icon, quick_entry_icon,
+    chevron_down_icon, clipboard_ext_icon, clipboard_ext_icon_src, clipboard_icon,
+    clipboard_icon_on_primary, command_icon, copy_icon, edit_icon, emoji_ext_icon,
+    emoji_ext_icon_src, extension_icon, extension_icon_on_primary, file_icon, files_icon,
+    folder_icon, general_icon, image_icon, keyboard_icon, link_icon, pin_icon, quick_entry_icon,
     rotate_ccw_icon, search_icon, smile_icon, smile_icon_on_primary, star_icon, text_icon,
-    translate_icon, translate_icon_on_primary, trash_icon, upload_icon, x_icon,
+    translate_ext_icon, translate_ext_icon_src, translate_icon, translate_icon_on_primary,
+    trash_icon, upload_icon, x_icon,
 };
 pub use list_item::app_row;
 pub use segmented::segmented_control;

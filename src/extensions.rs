@@ -7,6 +7,8 @@
 
 use std::rc::Rc;
 
+use nsh_base::theme;
+use nsh_core::element::ImageSrc;
 use nsh_core::prelude::*;
 
 use crate::bindings::extension_entry_id;
@@ -70,14 +72,26 @@ pub trait Extension {
         false
     }
 
+    /// 启动器列表中展示的可选图标资源。
+    fn launcher_icon(&self) -> Option<ImageSrc> {
+        None
+    }
+
     /// 设置侧边栏中展示的扩展图标（默认使用通用扩展图标）。
     fn settings_icon(&self) -> AnyElement {
         extension_icon(16.0).into_element()
     }
 
-    /// 设置页头部主色卡片中展示的扩展图标（默认使用通用扩展图标）。
+    /// 设置页头部中展示的扩展图标（默认使用带主色圆角底的通用扩展图标）。
     fn settings_header_icon(&self) -> AnyElement {
-        extension_icon_on_primary(32.0).into_element()
+        view()
+            .size(px(64.0))
+            .rounded(px(16.0))
+            .bg(move || theme().primary)
+            .items_center()
+            .justify_center()
+            .child(extension_icon_on_primary(32.0))
+            .into_element()
     }
 
     /// 可选的独立设置偏好分区（由设置窗口统一包裹扩展介绍与扩展信息）。
@@ -124,6 +138,7 @@ impl ExtensionHost {
                 ext.keywords(),
                 prefixes,
                 ext.action_hint(),
+                ext.launcher_icon(),
                 move |arg| ext_for_exec.execute(arg),
                 Some(Rc::new(move || ext_for_toggle.toggle())),
             );

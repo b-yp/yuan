@@ -7,13 +7,14 @@ use nsh_base::theme;
 use nsh_core::desktop::{WindowAttributes, WindowKind, WindowPosition};
 use nsh_core::element::desktop::{WindowRef, current_window, window as app_window};
 use nsh_core::element::web_view;
+use nsh_core::element::ImageSrc;
 use nsh_core::prelude::*;
 use nsh_core::storage::Storage;
 
 use crate::extensions::Extension;
 use crate::ui::{
-    section_title, segmented_control, setting_row, setting_switch, settings_card, translate_icon,
-    translate_icon_on_primary,
+    section_title, segmented_control, setting_row, setting_switch, settings_card,
+    translate_ext_icon, translate_ext_icon_src,
 };
 
 const DEFAULT_TRANSLATE_SHORTCUT: &str = "ctrl+shift+t";
@@ -284,12 +285,16 @@ impl Extension for TranslateExtension {
         true
     }
 
+    fn launcher_icon(&self) -> Option<ImageSrc> {
+        Some(translate_ext_icon_src())
+    }
+
     fn settings_icon(&self) -> AnyElement {
-        translate_icon(16.0).into_element()
+        translate_ext_icon(18.0).into_element()
     }
 
     fn settings_header_icon(&self) -> AnyElement {
-        translate_icon_on_primary(32.0).into_element()
+        translate_ext_icon(64.0).into_element()
     }
 
     fn render_settings(&self) -> Option<AnyElement> {

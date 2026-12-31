@@ -5,6 +5,9 @@ use nsh_core::element::{ImageSrc, Svg, svg};
 use nsh_core::prelude::*;
 
 const BRAND_LOGO_SVG: &str = include_str!("../../assets/logo.svg");
+const TRANSLATE_EXT_SVG: &str = include_str!("../../assets/extensions/translate.svg");
+const CLIPBOARD_EXT_SVG: &str = include_str!("../../assets/extensions/clipboard.svg");
+const EMOJI_EXT_SVG: &str = include_str!("../../assets/extensions/emoji.svg");
 
 const SEARCH_SVG: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>"#;
 
@@ -101,6 +104,36 @@ pub fn enter_icon() -> Svg {
 /// Brand logo SVG rendered at the given pixel size.
 pub fn brand_logo(size: f32) -> Svg {
     svg(ImageSrc::svg_markup(BRAND_LOGO_SVG)).size(px(size))
+}
+
+/// 翻译扩展彩色圆角 SVG 图标。
+pub fn translate_ext_icon(size: f32) -> Svg {
+    svg(translate_ext_icon_src()).size(px(size))
+}
+
+/// 翻译扩展彩色圆角 SVG 图标资源。
+pub fn translate_ext_icon_src() -> ImageSrc {
+    ImageSrc::svg_markup(TRANSLATE_EXT_SVG)
+}
+
+/// 剪贴板扩展彩色圆角 SVG 图标。
+pub fn clipboard_ext_icon(size: f32) -> Svg {
+    svg(clipboard_ext_icon_src()).size(px(size))
+}
+
+/// 剪贴板扩展彩色圆角 SVG 图标资源。
+pub fn clipboard_ext_icon_src() -> ImageSrc {
+    ImageSrc::svg_markup(CLIPBOARD_EXT_SVG)
+}
+
+/// Emoji 扩展彩色圆角 SVG 图标。
+pub fn emoji_ext_icon(size: f32) -> Svg {
+    svg(emoji_ext_icon_src()).size(px(size))
+}
+
+/// Emoji 扩展彩色圆角 SVG 图标资源。
+pub fn emoji_ext_icon_src() -> ImageSrc {
+    ImageSrc::svg_markup(EMOJI_EXT_SVG)
 }
 
 /// 关于页面的信息图标。

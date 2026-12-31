@@ -10,12 +10,13 @@ use std::rc::Rc;
 
 use nsh_base::EmojiSkinTone;
 use nsh_core::element::desktop::WindowRef;
+use nsh_core::element::ImageSrc;
 use nsh_core::prelude::*;
 use nsh_core::storage::Storage;
 
 use crate::clipboard::platform;
 use crate::extensions::Extension;
-use crate::ui::{smile_icon, smile_icon_on_primary};
+use crate::ui::{emoji_ext_icon, emoji_ext_icon_src};
 
 const STORAGE_KEY_RECENT: &str = "ext_emoji_recent";
 const STORAGE_KEY_SKIN_TONE: &str = "ext_emoji_skin_tone";
@@ -271,12 +272,16 @@ impl Extension for EmojiExtension {
         true
     }
 
+    fn launcher_icon(&self) -> Option<ImageSrc> {
+        Some(emoji_ext_icon_src())
+    }
+
     fn settings_icon(&self) -> AnyElement {
-        smile_icon(16.0).into_element()
+        emoji_ext_icon(18.0).into_element()
     }
 
     fn settings_header_icon(&self) -> AnyElement {
-        smile_icon_on_primary(32.0).into_element()
+        emoji_ext_icon(64.0).into_element()
     }
 
     fn render_settings(&self) -> Option<AnyElement> {

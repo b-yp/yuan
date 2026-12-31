@@ -7,6 +7,7 @@
 use std::collections::HashMap;
 use std::rc::Rc;
 
+use nsh_core::element::ImageSrc;
 use nsh_core::prelude::*;
 
 use crate::apps::{self, AppEntry, EntryKind};
@@ -24,6 +25,7 @@ pub struct CommandDescriptor {
     pub prefixes: Vec<String>,
     pub action_hint: String,
     pub kind: EntryKind,
+    pub icon: Option<ImageSrc>,
     handler: Rc<dyn Fn(Option<String>)>,
     toggle_handler: Option<Rc<dyn Fn()>>,
 }
@@ -65,6 +67,7 @@ impl CommandRegistry {
             keywords,
             Vec::new(),
             "执行",
+            None,
             handler,
             None,
         );
@@ -80,6 +83,7 @@ impl CommandRegistry {
         keywords: Vec<String>,
         prefixes: Vec<String>,
         action_hint: impl Into<String>,
+        icon: Option<ImageSrc>,
         handler: F,
         toggle_handler: Option<Rc<dyn Fn()>>,
     ) where
@@ -94,6 +98,7 @@ impl CommandRegistry {
             prefixes,
             action_hint: action_hint.into(),
             kind: EntryKind::Extension,
+            icon,
             handler: Rc::new(handler),
             toggle_handler,
         });
@@ -119,6 +124,7 @@ impl CommandRegistry {
             prefixes: Vec::new(),
             action_hint: "执行".to_owned(),
             kind: EntryKind::Command,
+            icon: None,
             handler: Rc::new(handler),
             toggle_handler: None,
         });
@@ -193,7 +199,7 @@ impl CommandRegistry {
                 subtitle: SharedString::from(item.subtitle.clone()),
                 launch_target: item.id.clone(),
                 keywords: item.keywords.clone(),
-                icon: None,
+                icon: item.icon.clone(),
                 kind: item.kind,
             })
             .collect()

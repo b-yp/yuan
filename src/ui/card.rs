@@ -158,7 +158,7 @@ pub fn link_row(
     card_row(label, right, divider)
 }
 
-/// 扩展设置页统一头部（Raycast 风格）：居中 64×64 主色圆角图标 + 标题 + 一句话介绍。
+/// 扩展设置页统一头部（Raycast 风格）：居中 64×64 圆角图标 + 标题 + 一句话介绍。
 pub fn extension_settings_header(
     icon: impl IntoElement,
     name: &'static str,
@@ -175,7 +175,6 @@ pub fn extension_settings_header(
             view()
                 .size(px(64.0))
                 .rounded(px(16.0))
-                .bg(move || theme().primary)
                 .items_center()
                 .justify_center()
                 .shadow_sm()
