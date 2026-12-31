@@ -472,7 +472,7 @@ impl Extension for ClipboardExtension {
     }
 
     fn subtitle(&self) -> &'static str {
-        "扩展 · 剪贴板历史"
+        "扩展"
     }
 
     fn description(&self) -> &'static str {

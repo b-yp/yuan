@@ -218,7 +218,7 @@ impl Extension for TranslateExtension {
     }
 
     fn subtitle(&self) -> &'static str {
-        "扩展 · 搜狗翻译"
+        "扩展"
     }
 
     fn description(&self) -> &'static str {

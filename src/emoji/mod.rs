@@ -195,7 +195,7 @@ impl Extension for EmojiExtension {
     }
 
     fn subtitle(&self) -> &'static str {
-        "扩展 · Emoji 表情选择器"
+        "扩展"
     }
 
     fn description(&self) -> &'static str {

@@ -196,7 +196,7 @@ impl CommandRegistry {
             .map(|item| AppEntry {
                 id: SharedString::from(item.id.clone()),
                 name: SharedString::from(item.name.clone()),
-                subtitle: SharedString::from(item.subtitle.clone()),
+                subtitle: SharedString::from(item.kind.label()),
                 launch_target: item.id.clone(),
                 keywords: item.keywords.clone(),
                 icon: item.icon.clone(),
@@ -221,7 +221,7 @@ where
     registry.register_command(
         "open_settings",
         "打开设置",
-        "指令 · Yuan 设置",
+        "指令",
         vec![
             "settings".to_owned(),
             "preferences".to_owned(),
@@ -232,7 +232,7 @@ where
     registry.register_command(
         "rescan_apps",
         "重新扫描应用",
-        "指令 · 刷新本地应用列表",
+        "指令",
         vec!["rescan".to_owned(), "refresh".to_owned(), "shuaxin".to_owned()],
         move |_| on_rescan_apps(),
     );
