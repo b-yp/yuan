@@ -10,9 +10,10 @@ use nsh_core::prelude::*;
 
 use crate::apps::{self, AppEntry};
 use crate::bindings::EntryBindings;
+use crate::calculator;
 use crate::commands::CommandRegistry;
 use crate::quick_entries::{self, QuickEntry};
-use crate::ui::{app_row, logo_button, search_icon, status_bar_with_update};
+use crate::ui::{app_row, calculator_ext_icon, logo_button, search_icon, status_bar_with_update};
 use crate::updater::UpdateState;
 
 /// Spawns background application scanning followed by asynchronous icon loading.
@@ -137,6 +138,11 @@ where
     let composing = signal(false);
     let list_ref = element_ref();
 
+    let calc_result = computed(move || {
+        let _ = calculator::track_rates_version();
+        calculator::evaluate(&query.get())
+    });
+
     let filtered_apps = computed(move || {
         let q = query.get();
         let mut combined = command_entries.get();
@@ -171,6 +177,12 @@ where
     on_key_with("up", nav_options, move |_| move_selection(-1));
 
     let submit_current = move |value: &str| {
+        if let Some(res) = calculator::evaluate(value) {
+            calculator::copy_result(&res.copy_text());
+            on_close();
+            return;
+        }
+
         let matched = command_registry.with_untracked(|reg| {
             reg.match_command_prefix(value)
                 .map(|(desc, arg)| (desc.id.clone(), arg))
@@ -197,7 +209,9 @@ where
 
     let empty_view = move || {
         let label = move || {
-            if loading.get() {
+            if calc_result.with(Option::is_some) {
+                SharedString::from("")
+            } else if loading.get() {
                 SharedString::from("正在扫描已安装应用…")
             } else if query.with(|q| q.trim().is_empty()) {
                 SharedString::from("暂无可用应用")
@@ -280,6 +294,91 @@ where
                 .child(logo_button(32.0, "打开设置", on_open_settings)),
         )
         .child(view().h(px(1.0)).w_full().bg(move || theme().border))
+        .child(when(
+            move || calc_result.with(Option::is_some),
+            move || {
+                let expr_text = move || {
+                    calc_result
+                        .with(|r| r.as_ref().map(|c| SharedString::from(c.expr.clone())))
+                        .unwrap_or_default()
+                };
+                let value_text = move || {
+                    calc_result
+                        .with(|r| r.as_ref().map(|c| SharedString::from(c.display_text())))
+                        .unwrap_or_default()
+                };
+                nsh_base::button()
+                    .accessibility_label("复制计算结果")
+                    .mx_2()
+                    .mt_2()
+                    .px_4()
+                    .py_3()
+                    .rounded(px(10.0))
+                    .bg(move || theme().accent.opacity(0.65))
+                    .border_1()
+                    .border_color(move || theme().primary.opacity(0.35))
+                    .hover(|s| s.bg(move || theme().accent.opacity(0.9)))
+                    .active(|s| s.opacity(0.85))
+                    .on_press(move || {
+                        if let Some(res) = calc_result.get_untracked() {
+                            calculator::copy_result(&res.copy_text());
+                            on_close();
+                        }
+                    })
+                    .child(
+                        view()
+                            .w_full()
+                            .flex_row()
+                            .items_center()
+                            .justify_between()
+                            .gap_3()
+                            .child(
+                                view()
+                                    .flex_row()
+                                    .items_center()
+                                    .gap_3()
+                                    .min_w(px(0.0))
+                                    .flex_1()
+                                    .child(calculator_ext_icon(28.0))
+                                    .child(
+                                        view()
+                                            .flex_col()
+                                            .min_w(px(0.0))
+                                            .gap(px(2.0))
+                                            .child(
+                                                text(expr_text)
+                                                    .text_sm()
+                                                    .font_weight(FontWeight::MEDIUM)
+                                                    .text_color(move || theme().foreground)
+                                                    .number_of_lines(1),
+                                            )
+                                            .child(
+                                                text("Calculator · 回车复制结果")
+                                                    .text_xs()
+                                                    .text_color(move || theme().muted_foreground),
+                                            ),
+                                    ),
+                            )
+                            .child(
+                                view()
+                                    .flex_row()
+                                    .items_center()
+                                    .gap_2()
+                                    .child(
+                                        text("=")
+                                            .text_lg()
+                                            .text_color(move || theme().muted_foreground),
+                                    )
+                                    .child(
+                                        text(value_text)
+                                            .text_2xl()
+                                            .font_weight(FontWeight::SEMIBOLD)
+                                            .text_color(move || theme().foreground),
+                                    ),
+                            ),
+                    )
+            },
+        ))
         .child(
             view()
                 .flex_1()
@@ -333,8 +432,15 @@ where
                     SharedString::from("正在扫描应用…")
                 } else {
                     let count = filtered_apps.with(Vec::len);
+                    let has_calc = calc_result.with(Option::is_some);
                     let has_query = query.with(|q| !q.trim().is_empty());
-                    if has_query {
+                    if has_calc {
+                        if count == 0 {
+                            SharedString::from("计算结果")
+                        } else {
+                            SharedString::from(format!("计算结果 · 匹配 {count} 个项目"))
+                        }
+                    } else if has_query {
                         if count == 0 {
                             SharedString::from("无匹配结果")
                         } else {
@@ -346,6 +452,9 @@ where
                 }
             },
             move || {
+                if calc_result.with(Option::is_some) {
+                    return SharedString::from("复制结果");
+                }
                 let hint = query.with(|q| {
                     command_registry.with_untracked(|reg| {
                         reg.match_command_prefix(q)

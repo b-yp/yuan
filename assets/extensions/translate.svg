@@ -1,0 +1,204 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" fill="none">
+  <defs>
+    <clipPath id="tr-clip">
+      <rect x="0" y="0" width="512" height="512" rx="116" />
+    </clipPath>
+    <clipPath id="tr-front-clip">
+      <rect x="86" y="196" width="218" height="224" rx="36" />
+    </clipPath>
+    <clipPath id="tr-back-clip">
+      <rect x="224" y="88" width="198" height="206" rx="34" />
+    </clipPath>
+
+    <!-- 深邃电光蓝到靛紫底色 -->
+    <linearGradient id="tr-bg" x1="0" y1="0" x2="512" y2="512" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0EA5E9" />
+      <stop offset="46%" stop-color="#2563EB" />
+      <stop offset="100%" stop-color="#3730A3" />
+    </linearGradient>
+
+    <!-- 背景折射光球 -->
+    <radialGradient id="tr-orb-cyan" cx="22%" cy="18%" r="55%">
+      <stop offset="0%" stop-color="#7DD3FC" stop-opacity="0.72" />
+      <stop offset="60%" stop-color="#38BDF8" stop-opacity="0.22" />
+      <stop offset="100%" stop-color="#2563EB" stop-opacity="0" />
+    </radialGradient>
+    <radialGradient id="tr-orb-violet" cx="84%" cy="82%" r="58%">
+      <stop offset="0%" stop-color="#A78BFA" stop-opacity="0.65" />
+      <stop offset="55%" stop-color="#6366F1" stop-opacity="0.25" />
+      <stop offset="100%" stop-color="#3730A3" stop-opacity="0" />
+    </radialGradient>
+    <radialGradient id="tr-orb-pink" cx="76%" cy="22%" r="36%">
+      <stop offset="0%" stop-color="#E0E7FF" stop-opacity="0.34" />
+      <stop offset="100%" stop-color="#6366F1" stop-opacity="0" />
+    </radialGradient>
+
+    <!-- 顶部液态玻璃弧面反光 -->
+    <linearGradient id="tr-sheen" x1="256" y1="0" x2="256" y2="250" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.30" />
+      <stop offset="60%" stop-color="#FFFFFF" stop-opacity="0.06" />
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0" />
+    </linearGradient>
+
+    <!-- 外框倒角玻璃描边 -->
+    <linearGradient id="tr-rim" x1="0" y1="0" x2="512" y2="512" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.68" />
+      <stop offset="35%" stop-color="#FFFFFF" stop-opacity="0.16" />
+      <stop offset="72%" stop-color="#BFDBFE" stop-opacity="0.10" />
+      <stop offset="100%" stop-color="#E0E7FF" stop-opacity="0.42" />
+    </linearGradient>
+
+    <!-- 后方磨砂玻璃卡片 -->
+    <linearGradient id="tr-back-glass" x1="224" y1="88" x2="422" y2="294" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.44" />
+      <stop offset="50%" stop-color="#DBEAFE" stop-opacity="0.22" />
+      <stop offset="100%" stop-color="#93C5FD" stop-opacity="0.14" />
+    </linearGradient>
+    <linearGradient id="tr-back-rim" x1="224" y1="88" x2="422" y2="294" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.82" />
+      <stop offset="50%" stop-color="#FFFFFF" stop-opacity="0.22" />
+      <stop offset="100%" stop-color="#E0F2FE" stop-opacity="0.52" />
+    </linearGradient>
+
+    <!-- 前方半透明晶体白玻璃卡片 -->
+    <linearGradient id="tr-front-glass" x1="86" y1="196" x2="304" y2="420" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.94" />
+      <stop offset="52%" stop-color="#F0F7FF" stop-opacity="0.82" />
+      <stop offset="100%" stop-color="#DBEAFE" stop-opacity="0.68" />
+    </linearGradient>
+    <linearGradient id="tr-front-rim" x1="86" y1="196" x2="304" y2="420" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="1" />
+      <stop offset="48%" stop-color="#FFFFFF" stop-opacity="0.55" />
+      <stop offset="100%" stop-color="#93C5FD" stop-opacity="0.62" />
+    </linearGradient>
+
+    <!-- 卡片斜向玻璃切面反光 -->
+    <linearGradient id="tr-diag-shine" x1="86" y1="196" x2="260" y2="380" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.58" />
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0" />
+    </linearGradient>
+
+    <!-- 「文」字蓝靛渐变 -->
+    <linearGradient id="tr-ink" x1="130" y1="240" x2="264" y2="380" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1D4ED8" />
+      <stop offset="100%" stop-color="#4338CA" />
+    </linearGradient>
+  </defs>
+
+  <!-- 底层渐变 + 极光折射光球 + 顶部液态反光 -->
+  <g clip-path="url(#tr-clip)">
+    <rect x="0" y="0" width="512" height="512" fill="url(#tr-bg)" />
+    <rect x="0" y="0" width="512" height="512" fill="url(#tr-orb-cyan)" />
+    <rect x="0" y="0" width="512" height="512" fill="url(#tr-orb-violet)" />
+    <rect x="0" y="0" width="512" height="512" fill="url(#tr-orb-pink)" />
+    <!-- 顶部弧面玻璃反光 -->
+    <ellipse cx="256" cy="24" rx="340" ry="188" fill="url(#tr-sheen)" />
+  </g>
+
+  <!-- 外框双层倒角高光描边 -->
+  <rect x="3" y="3" width="506" height="506" rx="113" stroke="url(#tr-rim)" stroke-width="5" />
+  <rect x="9" y="9" width="494" height="494" rx="107" stroke="#0F172A" stroke-opacity="0.16" stroke-width="2" />
+
+  <!-- 后方玻璃卡片投影 -->
+  <rect x="226" y="106" width="198" height="206" rx="34" fill="#1E1B4B" fill-opacity="0.28" />
+  <!-- 后方磨砂玻璃卡片 -->
+  <g clip-path="url(#tr-back-clip)">
+    <rect x="224" y="88" width="198" height="206" rx="34" fill="url(#tr-back-glass)" />
+    <path d="M224 88 L370 88 L224 238 Z" fill="#FFFFFF" fill-opacity="0.18" />
+  </g>
+  <rect x="225.5" y="89.5" width="195" height="203" rx="32.5" stroke="url(#tr-back-rim)" stroke-width="3.5" />
+
+  <!-- 后方卡片内的「A」矢量字形 -->
+  <path
+    d="M286 242 L323 142 L360 242"
+    stroke="#FFFFFF"
+    stroke-width="20"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  />
+  <path
+    d="M299 212 L347 212"
+    stroke="#FFFFFF"
+    stroke-width="18"
+    stroke-linecap="round"
+  />
+
+  <!-- 左上互译弧形箭头 -->
+  <path
+    d="M128 166 C132 126 164 106 202 108"
+    stroke="#E0F2FE"
+    stroke-width="14"
+    stroke-linecap="round"
+    fill="none"
+    stroke-opacity="0.92"
+  />
+  <path
+    d="M184 90 L208 109 L182 126"
+    stroke="#E0F2FE"
+    stroke-width="14"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+    fill="none"
+    stroke-opacity="0.92"
+  />
+
+  <!-- 右下互译弧形箭头 -->
+  <path
+    d="M388 332 C384 374 352 394 316 392"
+    stroke="#E0E7FF"
+    stroke-width="14"
+    stroke-linecap="round"
+    fill="none"
+    stroke-opacity="0.88"
+  />
+  <path
+    d="M334 374 L310 391 L336 410"
+    stroke="#E0E7FF"
+    stroke-width="14"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+    fill="none"
+    stroke-opacity="0.88"
+  />
+
+  <!-- 前方玻璃卡片柔和色散投影 -->
+  <rect x="94" y="216" width="218" height="224" rx="36" fill="#1E1B4B" fill-opacity="0.32" />
+  <rect x="86" y="206" width="218" height="224" rx="36" fill="#2563EB" fill-opacity="0.18" />
+
+  <!-- 前方半透明晶体白玻璃卡片 -->
+  <g clip-path="url(#tr-front-clip)">
+    <rect x="86" y="196" width="218" height="224" rx="36" fill="url(#tr-front-glass)" />
+    <!-- 顶部斜向玻璃切面高光 -->
+    <path d="M86 196 L284 196 L86 356 Z" fill="url(#tr-diag-shine)" />
+    <ellipse cx="170" cy="212" rx="95" ry="26" fill="#FFFFFF" fill-opacity="0.45" />
+  </g>
+  <rect x="88" y="198" width="214" height="220" rx="34" stroke="url(#tr-front-rim)" stroke-width="4" />
+
+  <!-- 前方卡片内的「文」字矢量路径 -->
+  <path
+    d="M195 236 L195 256"
+    stroke="url(#tr-ink)"
+    stroke-width="18"
+    stroke-linecap="round"
+  />
+  <path
+    d="M134 268 L256 268"
+    stroke="url(#tr-ink)"
+    stroke-width="18"
+    stroke-linecap="round"
+  />
+  <path
+    d="M234 268 C222 318 192 356 140 378"
+    stroke="url(#tr-ink)"
+    stroke-width="18"
+    stroke-linecap="round"
+    fill="none"
+  />
+  <path
+    d="M156 268 C170 318 202 356 250 378"
+    stroke="url(#tr-ink)"
+    stroke-width="18"
+    stroke-linecap="round"
+    fill="none"
+  />
+</svg>

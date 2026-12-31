@@ -50,6 +50,7 @@ fn TestLauncher() -> impl IntoElement {
         vec!["fanyi".to_owned(), "翻译".to_owned()],
         vec!["translate".to_owned()],
         "翻译",
+        None,
         |_| {},
         None,
     );

@@ -7,6 +7,7 @@
 use std::collections::HashMap;
 use std::rc::Rc;
 
+use nsh_core::element::ImageSrc;
 use nsh_core::prelude::*;
 
 use crate::apps::{self, AppEntry, EntryKind};
@@ -24,6 +25,7 @@ pub struct CommandDescriptor {
     pub prefixes: Vec<String>,
     pub action_hint: String,
     pub kind: EntryKind,
+    pub icon: Option<ImageSrc>,
     handler: Rc<dyn Fn(Option<String>)>,
     toggle_handler: Option<Rc<dyn Fn()>>,
 }
@@ -65,6 +67,7 @@ impl CommandRegistry {
             keywords,
             Vec::new(),
             "执行",
+            None,
             handler,
             None,
         );
@@ -80,6 +83,7 @@ impl CommandRegistry {
         keywords: Vec<String>,
         prefixes: Vec<String>,
         action_hint: impl Into<String>,
+        icon: Option<ImageSrc>,
         handler: F,
         toggle_handler: Option<Rc<dyn Fn()>>,
     ) where
@@ -94,6 +98,7 @@ impl CommandRegistry {
             prefixes,
             action_hint: action_hint.into(),
             kind: EntryKind::Extension,
+            icon,
             handler: Rc::new(handler),
             toggle_handler,
         });
@@ -119,6 +124,7 @@ impl CommandRegistry {
             prefixes: Vec::new(),
             action_hint: "执行".to_owned(),
             kind: EntryKind::Command,
+            icon: None,
             handler: Rc::new(handler),
             toggle_handler: None,
         });
@@ -190,10 +196,10 @@ impl CommandRegistry {
             .map(|item| AppEntry {
                 id: SharedString::from(item.id.clone()),
                 name: SharedString::from(item.name.clone()),
-                subtitle: SharedString::from(item.subtitle.clone()),
+                subtitle: SharedString::from(item.kind.label()),
                 launch_target: item.id.clone(),
                 keywords: item.keywords.clone(),
-                icon: None,
+                icon: item.icon.clone(),
                 kind: item.kind,
             })
             .collect()
@@ -215,7 +221,7 @@ where
     registry.register_command(
         "open_settings",
         "打开设置",
-        "指令 · Yuan 设置",
+        "指令",
         vec![
             "settings".to_owned(),
             "preferences".to_owned(),
@@ -226,7 +232,7 @@ where
     registry.register_command(
         "rescan_apps",
         "重新扫描应用",
-        "指令 · 刷新本地应用列表",
+        "指令",
         vec!["rescan".to_owned(), "refresh".to_owned(), "shuaxin".to_owned()],
         move |_| on_rescan_apps(),
     );

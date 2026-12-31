@@ -1,0 +1,123 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" fill="none">
+  <defs>
+    <clipPath id="em-clip">
+      <rect x="0" y="0" width="512" height="512" rx="116" />
+    </clipPath>
+
+    <!-- 阳光琥珀到暖蜜桃橙底色 -->
+    <linearGradient id="em-bg" x1="0" y1="0" x2="512" y2="512" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FBBF24" />
+      <stop offset="48%" stop-color="#F97316" />
+      <stop offset="100%" stop-color="#C2410C" />
+    </linearGradient>
+
+    <!-- 背景折射光球 -->
+    <radialGradient id="em-orb-lemon" cx="22%" cy="16%" r="54%">
+      <stop offset="0%" stop-color="#FEF08A" stop-opacity="0.82" />
+      <stop offset="58%" stop-color="#FDE047" stop-opacity="0.28" />
+      <stop offset="100%" stop-color="#F97316" stop-opacity="0" />
+    </radialGradient>
+    <radialGradient id="em-orb-coral" cx="84%" cy="80%" r="56%">
+      <stop offset="0%" stop-color="#FDA4AF" stop-opacity="0.52" />
+      <stop offset="56%" stop-color="#FB7185" stop-opacity="0.18" />
+      <stop offset="100%" stop-color="#C2410C" stop-opacity="0" />
+    </radialGradient>
+
+    <!-- 顶部液态玻璃弧面反光 -->
+    <linearGradient id="em-sheen" x1="256" y1="0" x2="256" y2="250" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.34" />
+      <stop offset="60%" stop-color="#FFFFFF" stop-opacity="0.08" />
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0" />
+    </linearGradient>
+
+    <!-- 外框倒角玻璃描边 -->
+    <linearGradient id="em-rim" x1="0" y1="0" x2="512" y2="512" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.72" />
+      <stop offset="36%" stop-color="#FFFFFF" stop-opacity="0.18" />
+      <stop offset="72%" stop-color="#FED7AA" stop-opacity="0.12" />
+      <stop offset="100%" stop-color="#FFEDD5" stop-opacity="0.46" />
+    </linearGradient>
+
+    <!-- 琉璃/液态玻璃笑脸球体 -->
+    <radialGradient id="em-face" cx="36%" cy="26%" r="74%">
+      <stop offset="0%" stop-color="#FFFFFF" />
+      <stop offset="28%" stop-color="#FEF9C3" />
+      <stop offset="62%" stop-color="#FDE047" />
+      <stop offset="88%" stop-color="#F59E0B" />
+      <stop offset="100%" stop-color="#EA580C" />
+    </radialGradient>
+    <linearGradient id="em-face-rim" x1="120" y1="120" x2="392" y2="392" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.96" />
+      <stop offset="45%" stop-color="#FEF08A" stop-opacity="0.32" />
+      <stop offset="100%" stop-color="#FFEDD5" stop-opacity="0.62" />
+    </linearGradient>
+
+    <!-- 顶部镜面弧形高光 -->
+    <linearGradient id="em-gloss" x1="222" y1="124" x2="222" y2="196" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.82" />
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0" />
+    </linearGradient>
+
+    <!-- 腮红柔和渐变 -->
+    <radialGradient id="em-blush" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#FB7185" stop-opacity="0.58" />
+      <stop offset="100%" stop-color="#FB7185" stop-opacity="0" />
+    </radialGradient>
+  </defs>
+
+  <!-- 底层渐变 + 折射光球 + 顶部液态反光 -->
+  <g clip-path="url(#em-clip)">
+    <rect x="0" y="0" width="512" height="512" fill="url(#em-bg)" />
+    <rect x="0" y="0" width="512" height="512" fill="url(#em-orb-lemon)" />
+    <rect x="0" y="0" width="512" height="512" fill="url(#em-orb-coral)" />
+    <ellipse cx="256" cy="24" rx="340" ry="188" fill="url(#em-sheen)" />
+  </g>
+
+  <!-- 外框双层倒角玻璃描边 -->
+  <rect x="3" y="3" width="506" height="506" rx="113" stroke="url(#em-rim)" stroke-width="5" />
+  <rect x="9" y="9" width="494" height="494" rx="107" stroke="#7C2D12" stroke-opacity="0.16" stroke-width="2" />
+
+  <!-- 右上/左上四芒星光 -->
+  <path
+    d="M402 82 L411 107 L436 116 L411 125 L402 150 L393 125 L368 116 L393 107 Z"
+    fill="#FFFFFF"
+    fill-opacity="0.95"
+  />
+  <path
+    d="M110 108 L116 124 L132 130 L116 136 L110 152 L104 136 L88 130 L104 124 Z"
+    fill="#FFFBEB"
+    fill-opacity="0.78"
+  />
+
+  <!-- 笑脸底部暖色焦散投影 -->
+  <ellipse cx="256" cy="422" rx="122" ry="26" fill="#7C2D12" fill-opacity="0.28" />
+  <ellipse cx="256" cy="418" rx="84" ry="14" fill="#FEF08A" fill-opacity="0.24" />
+
+  <!-- 琉璃笑脸球体 -->
+  <circle cx="256" cy="260" r="158" fill="url(#em-face)" stroke="url(#em-face-rim)" stroke-width="6" />
+
+  <!-- 顶部镜面弧形高光 + 右下环境反光 -->
+  <ellipse cx="222" cy="156" rx="82" ry="34" transform="rotate(-16 222 156)" fill="url(#em-gloss)" />
+  <ellipse cx="322" cy="378" rx="56" ry="16" transform="rotate(-18 322 378)" fill="#FFFBEB" fill-opacity="0.26" />
+
+  <!-- 左右柔粉腮红 -->
+  <ellipse cx="164" cy="288" rx="36" ry="22" fill="url(#em-blush)" />
+  <ellipse cx="348" cy="288" rx="36" ry="22" fill="url(#em-blush)" />
+
+  <!-- 圆润灵动的眼睛 -->
+  <ellipse cx="198" cy="240" rx="21" ry="26" fill="#451A03" />
+  <circle cx="191" cy="230" r="8" fill="#FFFFFF" />
+  <circle cx="204" cy="248" r="3.5" fill="#FFFFFF" fill-opacity="0.45" />
+  <ellipse cx="314" cy="240" rx="21" ry="26" fill="#451A03" />
+  <circle cx="307" cy="230" r="8" fill="#FFFFFF" />
+  <circle cx="320" cy="248" r="3.5" fill="#FFFFFF" fill-opacity="0.45" />
+
+  <!-- 甜美微笑弧线 -->
+  <path
+    d="M188 308 C206 348 306 348 324 308"
+    stroke="#451A03"
+    stroke-width="20"
+    stroke-linecap="round"
+    fill="none"
+  />
+</svg>

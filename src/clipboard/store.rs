@@ -781,13 +781,14 @@ pub fn now_millis() -> i64 {
         .unwrap_or(0)
 }
 
-/// 从完整路径提取可读的文件名或文件夹名。
+/// 从完整路径提取可读的文件名或文件夹名（兼容 Windows 与 POSIX 分隔符）。
 pub fn file_display_name(path: &str) -> String {
     let trimmed = path.trim_end_matches(['\\', '/']);
-    Path::new(trimmed)
-        .file_name()
-        .map(|n| n.to_string_lossy().into_owned())
+    trimmed
+        .rsplit(['\\', '/'])
+        .next()
         .filter(|n| !n.is_empty())
+        .map(str::to_owned)
         .unwrap_or_else(|| path.to_owned())
 }
 
