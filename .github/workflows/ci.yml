@@ -1,0 +1,45 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [master, main]
+    paths-ignore: ["docs/**", "**.md", ".github/workflows/release.yml"]
+  push:
+    branches: [dev]
+    paths-ignore: ["docs/**", "**.md", ".github/workflows/release.yml"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_PROFILE_DEV_DEBUG: "0"
+
+jobs:
+  check:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-15]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - id: nsh
+        uses: native-shell/setup-nsh@v1
+        with:
+          version: "0.11.1"
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ci-${{ matrix.os }}-nsh-${{ steps.nsh.outputs.cachekey }}
+          workspaces: |
+            .
+            .nsh/rust-describe -> ../../target
+      - name: Check
+        run: nsh check
+      - name: Test
+        run: nsh test
