@@ -1,13 +1,10 @@
-//! 计算结果格式化：可选千分位分隔。
+//! 计算结果格式化：货币 2 位小数规范化与可选千分位分隔。
 
-/// 为 `fend-core` 返回的纯十进制数值部分添加千分位逗号。
-///
-/// 会保留可选的 `approx. ` 前缀与尾部单位（如 `approx. 1234.56 mi` → `approx. 1,234.56 mi`）；
-/// 对十六进制、二进制、八进制或科学计数法原样返回。
+/// 为 `fend-core` 返回的结果做轻量展示格式化：
+/// - 货币结果（如 `667.540400001 CNY`）四舍五入到 2 位小数；
+/// - 可选千分位分隔（保留 `approx. ` 前缀与单位）；
+/// - 十六进制、二进制、八进制、分数与科学计数法原样返回。
 pub fn format_display(raw: &str, thousands: bool) -> String {
-    if !thousands {
-        return raw.to_owned();
-    }
     let (prefix, rest) = if let Some(r) = raw.strip_prefix("approx. ") {
         ("approx. ", r)
     } else {
@@ -17,8 +14,27 @@ pub fn format_display(raw: &str, thousands: bool) -> String {
         Some(idx) => (&rest[..idx], &rest[idx..]),
         None => (rest, ""),
     };
-    let formatted_num = add_thousands_sep(num);
+
+    let rounded = round_currency_if_applicable(num, suffix);
+    let formatted_num = if thousands {
+        add_thousands_sep(&rounded)
+    } else {
+        rounded
+    };
     format!("{prefix}{formatted_num}{suffix}")
+}
+
+fn round_currency_if_applicable(num: &str, suffix: &str) -> String {
+    let unit = suffix.trim();
+    if unit.len() == 3 && unit.bytes().all(|b| b.is_ascii_uppercase()) {
+        if let Ok(v) = num.parse::<f64>() {
+            if v.is_finite() {
+                let s = format!("{v:.2}");
+                return if s == "-0.00" { "0.00".to_owned() } else { s };
+            }
+        }
+    }
+    num.to_owned()
 }
 
 /// 为已格式化的十进制数字字符串添加千分位逗号。
@@ -79,5 +95,7 @@ mod tests {
             "approx. 1,234.5 km"
         );
         assert_eq!(format_display("2048 MB", false), "2048 MB");
+        assert_eq!(format_display("667.5404 CNY", false), "667.54 CNY");
+        assert_eq!(format_display("16246.1095 JPY", true), "16,246.11 JPY");
     }
 }

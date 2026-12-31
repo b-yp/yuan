@@ -1,10 +1,11 @@
 //! 基于 `fend-core` 的实时计算器求值引擎：
-//! 支持任意精度算术、严格量纲单位换算、进制/分数转换与安全中断。
+//! 支持任意精度算术、严格量纲单位换算、进制/分数转换、实时汇率与安全中断。
 
 use std::time::{Duration, Instant};
 
 use fend_core::{Context, Interrupt};
 
+use super::currency::{self, CachedExchangeRates};
 use super::format::format_display;
 use super::settings::{CalcOptions, live_options};
 
@@ -89,8 +90,9 @@ pub fn evaluate_with_options(input: &str, opts: CalcOptions) -> Option<CalcResul
         return None;
     }
 
-    let normalized = normalize_expr(body);
+    let normalized = normalize_expr(body, opts.default_currency.resolve());
     let mut ctx = Context::new();
+    ctx.set_exchange_rate_handler_v2(CachedExchangeRates);
     let interrupt = DeadlineInterrupt::new(EVAL_TIMEOUT);
     let result = fend_core::evaluate_with_interrupt(&normalized, &mut ctx, &interrupt).ok()?;
     let main = result.get_main_result().trim();
@@ -147,8 +149,8 @@ fn is_plain_number(s: &str) -> bool {
     seen_digit
 }
 
-/// 轻度预处理常见中文/键盘符号与自然写法。
-fn normalize_expr(input: &str) -> String {
+/// 轻度预处理：中文/键盘符号、Raycast 货币简写与 `15% of 200`。
+fn normalize_expr(input: &str, default_currency: &str) -> String {
     let mut out = input
         .replace('×', "*")
         .replace('÷', "/")
@@ -168,12 +170,129 @@ fn normalize_expr(input: &str) -> String {
         }
     }
 
+    // 货币别名与 Raycast 风格简写（无正则，纯切片扫描）
+    if let Some(currency_expr) = normalize_currency_expr(&out, default_currency) {
+        return currency_expr;
+    }
+
     out
+}
+
+fn currency_symbol_code(ch: char) -> Option<&'static str> {
+    match ch {
+        '$' | '＄' => Some("USD"),
+        '¥' | '￥' => Some("CNY"),
+        '€' => Some("EUR"),
+        '£' => Some("GBP"),
+        '₩' => Some("KRW"),
+        _ => None,
+    }
+}
+
+fn normalize_code(token: &str) -> Option<String> {
+    let mut chars = token.chars();
+    let first = chars.next()?;
+    if chars.as_str().is_empty() {
+        if let Some(code) = currency_symbol_code(first) {
+            return Some(code.to_owned());
+        }
+    }
+    if token.len() == 3 && token.bytes().all(|b| b.is_ascii_alphabetic()) {
+        let upper = token.to_ascii_uppercase();
+        let mapped = if upper == "RMB" {
+            "CNY".to_owned()
+        } else {
+            upper
+        };
+        if currency::is_known_currency(&mapped) {
+            return Some(mapped);
+        }
+    }
+    None
+}
+
+/// 将 Raycast 常见货币表达式标准化为 `<amount> <FROM> to <TO>`：
+/// - `$100 to cny` / `100$ cny` / `€50 in usd`
+/// - `100 usd cny` / `100 rmb to usd`
+/// - `100 usd`（单个外币默认转 `default_currency`）
+fn normalize_currency_expr(input: &str, default_currency: &str) -> Option<String> {
+    let trimmed = input.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+
+    // 拆解 `$100 ...` 或 `100$ ...`
+    let (amount, after_first, from_code) = if let Some(first_ch) = trimmed.chars().next() {
+        if let Some(code) = currency_symbol_code(first_ch) {
+            let rest = trimmed[first_ch.len_utf8()..].trim_start();
+            let end = rest
+                .find(|c: char| !(c.is_ascii_digit() || c == '.' || c == ',' || c == '_'))
+                .unwrap_or(rest.len());
+            let num = &rest[..end];
+            if num.is_empty() || !num.bytes().any(|b| b.is_ascii_digit()) {
+                return None;
+            }
+            (num, rest[end..].trim(), code.to_owned())
+        } else {
+            // 读取开头数字
+            let end = trimmed
+                .find(|c: char| !(c.is_ascii_digit() || c == '.' || c == ',' || c == '_'))
+                .unwrap_or(trimmed.len());
+            let num = &trimmed[..end];
+            if num.is_empty() || !num.bytes().any(|b| b.is_ascii_digit()) {
+                return None;
+            }
+            let rest = trimmed[end..].trim_start();
+            // 紧贴在数字后面的符号或 3 位货币码（如 `100$`, `100usd`）
+            if let Some(sym) = rest.chars().next().filter(|c| currency_symbol_code(*c).is_some()) {
+                let code = currency_symbol_code(sym).unwrap();
+                (num, rest[sym.len_utf8()..].trim(), code.to_owned())
+            } else {
+                let tok_end = rest.find(char::is_whitespace).unwrap_or(rest.len());
+                let tok = &rest[..tok_end];
+                let code = normalize_code(tok)?;
+                (num, rest[tok_end..].trim(), code)
+            }
+        }
+    } else {
+        return None;
+    };
+
+    // 单货币写法：`100 usd` / `$100` → 默认换算为 default_currency（若本身相同则跳过）
+    if after_first.is_empty() {
+        if from_code == default_currency {
+            return None;
+        }
+        return Some(format!("{amount} {from_code} to {default_currency}"));
+    }
+
+    // 跳过可选连接词：`to` / `in` / `as` / `->`
+    let target_part = if let Some(rest) = after_first.strip_prefix("->") {
+        rest.trim()
+    } else {
+        let lower = after_first.to_ascii_lowercase();
+        if let Some(rest) = lower.strip_prefix("to ") {
+            after_first[after_first.len() - rest.len()..].trim()
+        } else if let Some(rest) = lower.strip_prefix("in ") {
+            after_first[after_first.len() - rest.len()..].trim()
+        } else if let Some(rest) = lower.strip_prefix("as ") {
+            after_first[after_first.len() - rest.len()..].trim()
+        } else {
+            after_first
+        }
+    };
+
+    // 目标必须是单个货币符号或已知 3 位货币码
+    if target_part.contains(char::is_whitespace) {
+        return None;
+    }
+    let to_code = normalize_code(target_part)?;
+    Some(format!("{amount} {from_code} to {to_code}"))
 }
 
 #[cfg(test)]
 mod tests {
-    use super::evaluate_with_options;
+    use super::{evaluate_with_options, normalize_currency_expr};
     use crate::calculator::settings::CalcOptions;
 
     fn eval(s: &str) -> Option<String> {
@@ -206,5 +325,39 @@ mod tests {
         assert_eq!(eval("3 hours to minutes").as_deref(), Some("180 minutes"));
         assert_eq!(eval("0xff to decimal").as_deref(), Some("255"));
         assert_eq!(eval("10 to binary").as_deref(), Some("1010"));
+    }
+
+    #[test]
+    fn normalizes_raycast_currency_syntax() {
+        assert_eq!(
+            normalize_currency_expr("100 usd to cny", "CNY").as_deref(),
+            Some("100 USD to CNY")
+        );
+        assert_eq!(
+            normalize_currency_expr("100 usd cny", "CNY").as_deref(),
+            Some("100 USD to CNY")
+        );
+        assert_eq!(
+            normalize_currency_expr("100 rmb -> usd", "CNY").as_deref(),
+            Some("100 CNY to USD")
+        );
+        assert_eq!(
+            normalize_currency_expr("$100 ¥", "CNY").as_deref(),
+            Some("100 USD to CNY")
+        );
+        assert_eq!(
+            normalize_currency_expr("100$ in eur", "CNY").as_deref(),
+            Some("100 USD to EUR")
+        );
+        assert_eq!(
+            normalize_currency_expr("100 usd", "CNY").as_deref(),
+            Some("100 USD to CNY")
+        );
+        assert_eq!(
+            normalize_currency_expr("100 cny", "USD").as_deref(),
+            Some("100 CNY to USD")
+        );
+        assert_eq!(normalize_currency_expr("100 cny", "CNY"), None);
+        assert_eq!(normalize_currency_expr("5km to mi", "CNY"), None);
     }
 }

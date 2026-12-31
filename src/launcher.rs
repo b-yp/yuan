@@ -138,7 +138,10 @@ where
     let composing = signal(false);
     let list_ref = element_ref();
 
-    let calc_result = computed(move || calculator::evaluate(&query.get()));
+    let calc_result = computed(move || {
+        let _ = calculator::track_rates_version();
+        calculator::evaluate(&query.get())
+    });
 
     let filtered_apps = computed(move || {
         let q = query.get();

@@ -1,5 +1,6 @@
 //! Calculator 内置扩展：在 Launcher 搜索框内提供免前缀实时算术与单位换算。
 
+mod currency;
 mod eval;
 mod format;
 mod settings;
@@ -11,6 +12,7 @@ use crate::clipboard::platform;
 use crate::extensions::Extension;
 use crate::ui::{calculator_ext_icon, calculator_ext_icon_src};
 
+pub use currency::track_rates_version;
 pub use eval::{CalcResult, evaluate};
 use settings::CalculatorSettings;
 
@@ -35,6 +37,9 @@ impl Default for CalculatorExtension {
 
 impl CalculatorExtension {
     pub fn new() -> Self {
+        currency::init_rates_signal();
+        // 启动时从本地加载汇率缓存，过期则在后台线程异步刷新（零阻塞）
+        currency::warmup_in_background();
         Self {
             settings: CalculatorSettings::load(),
         }
